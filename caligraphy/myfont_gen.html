@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>GB 손글씨 장기폰트제작v2</title>
+  <title>손글씨 일괄 추출 폰트 스튜디오 v3</title>
   <script src="https://cdn.jsdelivr.net/npm/opentype.js@1.3.4/dist/opentype.min.js"></script>
   <style>
     :root {
@@ -13,6 +13,7 @@
       --primary: #2563eb;
       --primary-hover: #1d4ed8;
       --success: #16a34a;
+      --accent: #9333ea;
       --danger: #dc2626;
       --text: #1f2937;
       --muted: #6b7280;
@@ -69,6 +70,8 @@
     button:hover { background: #f9fafb; }
     button.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
     button.primary:hover { background: var(--primary-hover); }
+    button.accent { background: var(--accent); color: #fff; border-color: var(--accent); }
+    button.accent:hover { filter: brightness(0.95); }
     button.success { background: var(--success); color: #fff; border-color: var(--success); }
     button.success:hover { filter: brightness(0.95); }
     button.active { background: #dbeafe; border-color: var(--primary); color: var(--primary); }
@@ -78,7 +81,7 @@
     .workspace {
       flex: 1;
       display: grid;
-      grid-template-columns: 1fr 405px;
+      grid-template-columns: 1fr 415px;
       min-height: 0;
     }
     .left-pane {
@@ -98,6 +101,18 @@
       flex-wrap: wrap;
       font-size: 12px;
     }
+    .batch-bar {
+      background: #faf5ff;
+      border-bottom: 1px solid #e9d5ff;
+      padding: 6px 12px;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 12px;
+    }
+    .batch-bar.visible { display: flex; }
     .tool-group {
       display: flex;
       align-items: center;
@@ -137,7 +152,7 @@
       border-radius: 12px;
       border: 2px dashed #9ca3af;
       color: var(--muted);
-      max-width: 480px;
+      max-width: 500px;
     }
     .drop-hint h3 { margin: 0 0 8px; color: var(--text); font-size: 16px; }
 
@@ -178,12 +193,10 @@
     #charInput {
       width: 68px; text-align: center; font-size: 20px; font-weight: 700; padding: 3px;
     }
-    .glyph-toolbar {
-      display: flex; gap: 6px; margin-bottom: 8px; align-items: center;
-    }
+    .glyph-toolbar { display: flex; gap: 6px; margin-bottom: 8px; align-items: center; }
     .glyph-list {
       display: flex; flex-wrap: wrap; gap: 5px;
-      max-height: 170px; overflow-y: auto;
+      max-height: 150px; overflow-y: auto;
     }
     .glyph-chip {
       border: 1px solid var(--border);
@@ -202,9 +215,7 @@
     .progress-bar-bg {
       width: 100%; height: 8px; background: #e5e7eb; border-radius: 999px; overflow: hidden; margin-top: 4px;
     }
-    .progress-bar-fill {
-      height: 100%; background: var(--success); width: 0%; transition: width 0.25s;
-    }
+    .progress-bar-fill { height: 100%; background: var(--success); width: 0%; transition: width 0.25s; }
 
     .test-area {
       background: #fafafa;
@@ -247,27 +258,25 @@
       border-radius: 5px; font-size: 15px; font-weight: 600;
       background: #f3f4f6; color: #9ca3af; border: 1px solid #e5e7eb;
     }
-    .grid-cell.done {
-      background: #dcfce7; color: #15803d; border-color: #86efac;
-    }
+    .grid-cell.done { background: #dcfce7; color: #15803d; border-color: #86efac; }
   </style>
 </head>
 <body>
   <header>
     <div class="brand">
-      ✍️ 손글씨 장기 누적 폰트 스튜디오 <span style="font-size:11px;color:var(--muted)">v2</span>
+      ✍️ 손글씨 자동 일괄 추출 폰트 스튜디오 <span style="font-size:11px;color:var(--muted)">v3</span>
       <span class="badge" id="countBadge">0자 수집됨</span>
       <span class="save-pill" id="saveStatusPill">🟢 자동 저장 준비됨</span>
     </div>
     <div class="header-actions">
       <label style="font-size:12px;color:var(--muted)">
-        폰트명: <input type="text" id="fontNameInput" value="MyHandwriting" style="width:120px" />
+        폰트명: <input type="text" id="fontNameInput" value="MyHandwriting" style="width:115px" />
       </label>
       <button id="openStatsBtn">📊 완성도 & 빠진 글자</button>
       <button id="openFileBtn">🖼️ 새 사진 열기</button>
       <input type="file" id="fileInput" accept="image/*" style="display:none" />
-      <button id="exportJsonBtn" title="다른 PC 이동용 백업 파일 저장">💾 백업 저장</button>
-      <button id="importJsonBtn" title="v1/v2 백업 파일 불러오기">📂 백업 열기</button>
+      <button id="exportJsonBtn" title="백업 파일 저장">💾 백업 저장</button>
+      <button id="importJsonBtn" title="백업 불러오기">📂 백업 열기</button>
       <input type="file" id="jsonInput" accept=".json" style="display:none" />
       <button class="success" id="downloadOtfBtn">⬇️ 폰트(.otf) 받기</button>
     </div>
@@ -292,20 +301,33 @@
           <button id="presetSolidBtn">🖋️ 겹선 메우기</button>
         </div>
         <div class="tool-group">
-          <label>진하기: <input type="range" id="threshSlider" min="60" max="245" value="195" style="width:68px" /></label>
+          <label>진하기: <input type="range" id="threshSlider" min="60" max="245" value="195" style="width:65px" /></label>
           <span id="threshVal">195</span>
-          <label style="margin-left:4px">채움: <input type="range" id="closeSlider" min="0" max="3" value="0" style="width:48px" /></label>
+          <label style="margin-left:4px">채움: <input type="range" id="closeSlider" min="0" max="3" value="0" style="width:45px" /></label>
           <span id="closeVal">0</span>
           <label style="margin-left:4px;cursor:pointer">
-            <input type="checkbox" id="showBinaryChk" /> 흑백 보기
+            <input type="checkbox" id="showBinaryChk" /> 흑백
           </label>
+        </div>
+      </div>
+
+      <!-- 자동 분할 검수 바 -->
+      <div class="batch-bar" id="batchBar">
+        <div>
+          <strong style="color:var(--accent)" id="batchInfoText">🪄 분할 미리보기</strong>
+          <span style="color:var(--muted);margin-left:6px">어긋난 분홍 경계선만 마우스로 좌우 드래그해 맞춘 뒤 일괄 등록하세요!</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px">
+          <label style="cursor:pointer"><input type="checkbox" id="skipExistingChk" checked /> 이미 있는 글자 건너뛰기</label>
+          <button class="accent" id="commitBatchBtn">✅ 분할된 글자 일괄 등록</button>
+          <button id="cancelBatchBtn">취소</button>
         </div>
       </div>
 
       <div class="canvas-scroll" id="canvasScroll">
         <div class="drop-hint" id="dropHint">
           <h3>손글씨 사진을 끌어다 놓거나 [새 사진 열기]를 누르세요</h3>
-          <p>이전에 모아둔 글자들은 브라우저에 안전하게 자동 보관되어 있으며,<br/>새 사진에서 추가하는 글자들이 계속 합쳐집니다.</p>
+          <p>오른쪽 [문구 도우미]에 이미지 속 글을 붙여넣고 <strong>[🪄 전체 문구 자동 분할]</strong>을 누르면<br/>한꺼번에 글자를 잘라내어 한 번에 등록할 수 있습니다.</p>
         </div>
         <div class="canvas-wrap" id="canvasWrap">
           <canvas id="baseCanvas"></canvas>
@@ -318,16 +340,20 @@
     <div class="right-pane">
       <div class="section">
         <div class="section-title">
-          <span>1. 문구 도우미</span>
-          <button id="applyQueueBtn" style="padding:2px 8px;font-size:11px">적용</button>
+          <span>1. 문구 도우미 & 자동 일괄 분할</span>
+          <button id="applyQueueBtn" style="padding:2px 8px;font-size:11px">문구 적용</button>
         </div>
-        <textarea id="queueTextarea" rows="2" style="width:100%;font-size:12px" placeholder="사진 속 글귀를 넣고 [적용]을 누르면 없는 글자만 순서대로 추천해 줍니다."></textarea>
-        <div class="status-msg" id="queueStatus" style="margin-top:3px">대기 중인 문구 없음</div>
+        <textarea id="queueTextarea" rows="3" style="width:100%;font-size:12px" placeholder="사진에 쓴 글귀를 줄바꿈 맞춰 그대로 붙여넣으세요."></textarea>
+        <div style="display:flex;gap:6px;margin-top:6px">
+          <button class="accent" id="autoSplitAllBtn" style="flex:1">🪄 전체 문구 자동 분할</button>
+          <button id="autoSplitRectBtn" title="사진에서 한 줄만 사각형으로 드래그한 뒤 클릭" style="flex:1">📏 선택한 1줄 분할</button>
+        </div>
+        <div class="status-msg" id="queueStatus" style="margin-top:4px">대기 중인 문구 없음</div>
       </div>
 
       <div class="section">
         <div class="section-title">
-          <span>2. 선택한 글자 보정 & 등록</span>
+          <span>2. 개별 글자 미리보기 & 지우개 보정</span>
           <div style="display:flex;gap:4px">
             <button id="brushEraseBtn" class="active" style="padding:2px 7px;font-size:11px">🧽 지우개</button>
             <button id="brushRestoreBtn" style="padding:2px 7px;font-size:11px">✏️ 복원</button>
@@ -335,7 +361,7 @@
           </div>
         </div>
         <div class="preview-row">
-          <canvas id="previewCanvas" width="184" height="184"></canvas>
+          <canvas id="previewCanvas" width="176" height="176"></canvas>
           <div class="controls-col">
             <div class="slider-row">
               <label><span>브러시 크기</span><span id="brushSizeVal">6px</span></label>
@@ -365,18 +391,18 @@
           <button class="primary" id="registerGlyphBtn" style="flex:1">글자 등록 (Enter)</button>
         </div>
         <div class="status-msg" id="glyphStatus" style="margin-top:4px">
-          사진에서 글자를 드래그해 선택하세요.
+          일괄 등록 후, 다듬을 글자만 아래 목록에서 눌러 지우개로 정리하세요.
         </div>
       </div>
 
       <div class="section">
         <div class="section-title">
-          <span>3. 현재 사진 기준 크기 (사진별 자동 맞춤)</span>
+          <span>3. 현재 사진 기준 크기 (사진별 통일)</span>
           <span id="refHeightLabel" style="font-weight:400;color:var(--muted)">140px</span>
         </div>
         <div class="slider-row" style="font-size:12px">
           <label>
-            <span>사진마다 글씨 크기가 달라도 폰트 크기를 일정하게 유지</span>
+            <span>사진마다 글씨 크기가 달라도 폰트 크기 일정 유지</span>
             <label style="cursor:pointer"><input type="checkbox" id="autoRefChk" checked /> 자동</label>
           </label>
           <input type="range" id="refHeightSlider" min="35" max="450" value="140" />
@@ -411,9 +437,9 @@
   <div class="test-area">
     <div style="font-size:12px;min-width:125px">
       <strong>실시간 폰트 테스트</strong><br />
-      <span class="status-msg">모은 글자끼리 크기 비교해 보세요</span>
+      <span class="status-msg">추출 결과 바로 확인</span>
     </div>
-    <textarea id="testInput" placeholder="여기에 글자를 쳐서 다른 날 쓴 글자들과 크기가 잘 맞는지 확인하세요..."></textarea>
+    <textarea id="testInput" placeholder="여기에 글자를 쳐서 확인해 보세요..."></textarea>
     <div style="font-size:12px;display:flex;flex-direction:column;gap:4px;min-width:105px">
       <label>크기: <span id="testSizeVal">32px</span></label>
       <input type="range" id="testSizeSlider" min="18" max="72" value="32" />
@@ -444,7 +470,7 @@
             <input type="number" id="pickCountInput" value="40" min="5" max="200" style="width:65px;padding:4px" />
           </label>
           <button class="primary" id="copyMissingBtn">📋 빠진 글자 복사 (작문/연습용)</button>
-          <button id="sendMissingToQueueBtn">➡️ 문구 도우미에 바로 넣기</button>
+          <button id="sendMissingToQueueBtn">➡️ 문구 도우미에 넣기</button>
           <span class="status-msg" id="modalCopyMsg"></span>
         </div>
       </div>
@@ -452,7 +478,7 @@
   </div>
 
   <script>
-    // ====== 목표 글자 세트 생성 ======
+    // ====== 목표 글자 세트 ======
     function generateKS2350() {
       try {
         const dec = new TextDecoder('euc-kr');
@@ -461,153 +487,90 @@
           for (let lo = 0xA1; lo <= 0xFE; lo++) bytes.push(hi, lo);
         }
         return [...dec.decode(new Uint8Array(bytes))];
-      } catch (e) {
-        return [];
-      }
+      } catch (e) { return []; }
     }
-
-    const CORE_HANGUL_RAW =
-      "이가은는을를에의로과와도만서하다지고면어아여기나너우리그저수것들보주있없했되합니세요죠겠었았였려며" +
-      "안못잘더많크작좋싫새옛참꼭다늘또다시지금오늘내일어제시간날달해별밤꿈길집책꽃물불산바다하늘바람구름비눈" +
-      "사람마음생각말글손발얼굴눈코입귀몸힘뜻일돈명분번개곳데쪽위아래앞뒤옆안밖속사이중간끝처음시작계속정도" +
-      "자신남여아이어른친구가족엄마아빠형누나동생선생학생회사학교나라세상모두누구무엇어디언제왜어떻이렇그렇저렇" +
-      "가다오다보다듣다말다쓰다읽다알다모르다살다죽다먹다마시다자다일어나다앉다서다걷다뛰다웃다울다사랑기쁨슬픔" +
-      "화나걱정행복감사미안부탁안녕반갑고맙축하생일결혼여행사진음악영화노래이야기문제답이유방법결과과거현재미래" +
-      "전후좌우동서남북봄여름가을겨울아침점심저녁월화수목금토공부운동일기메모편지선물마실거리풍경소리빛깔향기온도";
-    const CORE_HANGUL = [...new Set([...CORE_HANGUL_RAW])];
+    const CORE_HANGUL = [...new Set([..."이가은는을를에의로과와도만서하다지고면어아여기나너우리그저수것들보주있없했되합니세요죠겠었았였려며안못잘더많크작좋싫새옛참꼭다늘또다시지금오늘내일어제시간날달해별밤꿈길집책꽃물불산바다하늘바람구름비눈사람마음생각말글손발얼굴눈코입귀몸힘뜻일돈명분번개곳데쪽위아래앞뒤옆안밖속사이중간끝처음시작계속정도자신남여아이어른친구가족엄마아빠형누나동생선생학생회사학교나라세상모두누구무엇어디언제왜어떻이렇그렇저렇가다오다보다듣다말다쓰다읽다알다모르다살다죽다먹다마시다자다일어나다앉다서다걷다뛰다웃다울다사랑기쁨슬픔화나걱정행복감사미안부탁안녕반갑고맙축하생일결혼여행사진음악영화노래이야기문제답이유방법결과과거현재미래전후좌우동서남북봄여름가을겨울아침점심저녁월화수목금토공부운동일기메모편지선물마실거리풍경소리빛깔향기온도"])];
     const KS_2350 = generateKS2350();
     const PUNCT_NUM = [..."0123456789.,!?~()-'\":;/+%&@#*"];
     const ENG_CHARS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"];
 
     // ====== 상태 ======
     const state = {
-      img: null,
-      imgW: 0,
-      imgH: 0,
-      imgData: null,
-      imageKey: 'default',
-      zoom: 1,
-      selectMode: 'rect',
-      isSelecting: false,
-      startPt: null,
-      currPt: null,
-      lassoPts: [],
+      img: null, imgW: 0, imgH: 0, imgData: null, imageKey: 'default',
+      zoom: 1, selectMode: 'rect',
+      isSelecting: false, startPt: null, currPt: null, lassoPts: [],
+      lastRectBox: null, // 한 줄 분할용 최근 사각 선택
 
-      thresh: 195,
-      closeRadius: 0,
-      simplifyEps: 0.7,
-      autoRef: true,
-      imageRefHeights: {}, // imageKey -> refHeight
+      thresh: 195, closeRadius: 0, simplifyEps: 0.7, autoRef: true,
+      imageRefHeights: {},
 
-      activeDraft: null,
-      brushMode: 'erase',
-      brushSize: 6,
-      isBrushing: false,
+      // 자동 분할 검수용 라인 목록: [{ x0, x1, y0, y1, cuts: [...], chars: [...] }]
+      pendingSplits: [],
+      draggingDivider: null, // { lineIdx, cutIdx }
 
-      glyphs: new Map(), // char -> glyphObj
-      selectedRegisteredChar: null,
-      queueChars: [],
-      previewFontName: 'LiveHandwritingPreviewV2',
-
+      activeDraft: null, brushMode: 'erase', brushSize: 6, isBrushing: false,
+      glyphs: new Map(), selectedRegisteredChar: null,
+      queueChars: [], previewFontName: 'LiveHandwritingPreviewV3',
       activeStatsTab: 'core'
     };
 
-    // ====== Base64 비트팩 압축 (장기 저장용) ======
+    // ====== Base64 비트팩 & IndexedDB ======
     function packMask(mask) {
       const bytes = new Uint8Array(Math.ceil(mask.length / 8));
-      for (let i = 0; i < mask.length; i++) {
-        if (mask[i]) bytes[i >> 3] |= (1 << (i & 7));
-      }
+      for (let i = 0; i < mask.length; i++) if (mask[i]) bytes[i >> 3] |= (1 << (i & 7));
       let bin = '';
-      const chunk = 0x8000;
-      for (let i = 0; i < bytes.length; i += chunk) {
-        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
-      }
+      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
       return btoa(bin);
     }
     function unpackMask(b64, len) {
-      const bin = atob(b64);
-      const mask = new Uint8Array(len);
-      for (let i = 0; i < len; i++) {
-        mask[i] = (bin.charCodeAt(i >> 3) >> (i & 7)) & 1;
-      }
+      const bin = atob(b64), mask = new Uint8Array(len);
+      for (let i = 0; i < len; i++) mask[i] = (bin.charCodeAt(i >> 3) >> (i & 7)) & 1;
       return mask;
     }
 
-    // ====== IndexedDB 자동 저장 ======
-    const DB_NAME = 'HandwritingFontStudioDB';
-    const STORE_NAME = 'projects';
-    let dbHandle = null;
-    let saveTimer = null;
-
+    const DB_NAME = 'HandwritingFontStudioDB', STORE_NAME = 'projects';
+    let dbHandle = null, saveTimer = null;
     function openDB() {
       return new Promise((resolve, reject) => {
         const req = indexedDB.open(DB_NAME, 1);
         req.onupgradeneeded = e => {
-          const db = e.target.result;
-          if (!db.objectStoreNames.contains(STORE_NAME)) {
-            db.createObjectStore(STORE_NAME, { keyPath: 'id' });
-          }
+          if (!e.target.result.objectStoreNames.contains(STORE_NAME)) e.target.result.createObjectStore(STORE_NAME, { keyPath: 'id' });
         };
         req.onsuccess = e => resolve(e.target.result);
         req.onerror = e => reject(e.target.error);
       });
     }
-
     function serializeProject() {
       const list = [];
       for (const [ch, g] of state.glyphs.entries()) {
         list.push({
-          ch,
-          imageKey: g.imageKey || 'default',
-          bbox: g.bbox || null,
-          w: g.w, h: g.h,
-          origMaskB64: packMask(g.origMask),
-          maskB64: packMask(g.mask),
-          scalePct: g.scalePct,
-          offsetY: g.offsetY,
-          advancePad: g.advancePad,
-          sourceRefHeight: g.sourceRefHeight || 140,
-          updatedAt: g.updatedAt || Date.now()
+          ch, imageKey: g.imageKey || 'default', bbox: g.bbox || null, w: g.w, h: g.h,
+          origMaskB64: packMask(g.origMask), maskB64: packMask(g.mask),
+          scalePct: g.scalePct, offsetY: g.offsetY, advancePad: g.advancePad,
+          sourceRefHeight: g.sourceRefHeight || 140, updatedAt: g.updatedAt || Date.now()
         });
       }
       return {
         id: 'main',
         fontName: document.getElementById('fontNameInput').value || 'MyHandwriting',
-        thresh: state.thresh,
-        closeRadius: state.closeRadius,
-        simplifyEps: state.simplifyEps,
-        autoRef: state.autoRef,
-        imageRefHeights: state.imageRefHeights,
+        thresh: state.thresh, closeRadius: state.closeRadius, simplifyEps: state.simplifyEps,
+        autoRef: state.autoRef, imageRefHeights: state.imageRefHeights,
         queueText: document.getElementById('queueTextarea').value,
         testText: document.getElementById('testInput').value,
         glyphs: list
       };
     }
-
     function loadSerializedProject(data) {
       state.glyphs.clear();
       for (const item of data.glyphs || []) {
         const len = item.w * item.h;
-        const origMask = Array.isArray(item.origMask)
-          ? new Uint8Array(item.origMask)
-          : unpackMask(item.origMaskB64, len);
-        const mask = Array.isArray(item.mask)
-          ? new Uint8Array(item.mask)
-          : unpackMask(item.maskB64, len);
+        const origMask = Array.isArray(item.origMask) ? new Uint8Array(item.origMask) : unpackMask(item.origMaskB64, len);
+        const mask = Array.isArray(item.mask) ? new Uint8Array(item.mask) : unpackMask(item.maskB64, len);
         state.glyphs.set(item.ch, {
-          ch: item.ch,
-          unicode: item.ch.charCodeAt(0),
-          imageKey: item.imageKey || 'legacy',
-          bbox: item.bbox || null,
-          w: item.w, h: item.h,
-          origMask,
-          mask,
-          scalePct: item.scalePct ?? 100,
-          offsetY: item.offsetY ?? 0,
-          advancePad: item.advancePad ?? 70,
-          sourceRefHeight: item.sourceRefHeight ?? data.refHeight ?? 140,
-          updatedAt: item.updatedAt || Date.now()
+          ch: item.ch, unicode: item.ch.charCodeAt(0), imageKey: item.imageKey || 'legacy',
+          bbox: item.bbox || null, w: item.w, h: item.h, origMask, mask,
+          scalePct: item.scalePct ?? 100, offsetY: item.offsetY ?? 0, advancePad: item.advancePad ?? 70,
+          sourceRefHeight: item.sourceRefHeight ?? data.refHeight ?? 140, updatedAt: item.updatedAt || Date.now()
         });
       }
       if (data.fontName) document.getElementById('fontNameInput').value = data.fontName;
@@ -618,20 +581,10 @@
       state.autoRef = data.autoRef ?? true;
       document.getElementById('autoRefChk').checked = state.autoRef;
       syncGlobalControls();
-
-      if (data.queueText) {
-        document.getElementById('queueTextarea').value = data.queueText;
-        applyQueue();
-      }
-      if (data.testText) {
-        document.getElementById('testInput').value = data.testText;
-      }
-      syncCurrentImageRefUI();
-      refreshGlyphList();
-      renderOverlay();
-      liveUpdatePreviewFont();
+      if (data.queueText) { document.getElementById('queueTextarea').value = data.queueText; applyQueue(); }
+      if (data.testText) document.getElementById('testInput').value = data.testText;
+      syncCurrentImageRefUI(); refreshGlyphList(); renderOverlay(); liveUpdatePreviewFont();
     }
-
     function scheduleAutoSave() {
       const pill = document.getElementById('saveStatusPill');
       pill.textContent = '⏳ 저장 중...';
@@ -639,17 +592,12 @@
       saveTimer = setTimeout(async () => {
         if (!dbHandle) return;
         try {
-          const payload = serializeProject();
           const tx = dbHandle.transaction(STORE_NAME, 'readwrite');
-          tx.objectStore(STORE_NAME).put(payload);
+          tx.objectStore(STORE_NAME).put(serializeProject());
           tx.oncomplete = () => { pill.textContent = '🟢 자동 저장됨'; };
-        } catch (err) {
-          pill.textContent = '⚠️ 저장 실패';
-          console.error(err);
-        }
+        } catch (err) { pill.textContent = '⚠️ 저장 실패'; }
       }, 300);
     }
-
     window.addEventListener('DOMContentLoaded', async () => {
       try {
         dbHandle = await openDB();
@@ -661,12 +609,10 @@
             document.getElementById('saveStatusPill').textContent = `🟢 복원됨 (${state.glyphs.size}자)`;
           }
         };
-      } catch (err) {
-        document.getElementById('saveStatusPill').textContent = '⚠️ 브라우저 저장 비활성';
-      }
+      } catch (err) { document.getElementById('saveStatusPill').textContent = '⚠️ 자동 저장 비활성'; }
     });
 
-    // ====== DOM 참조 ======
+    // ====== DOM ======
     const baseCanvas = document.getElementById('baseCanvas');
     const overlayCanvas = document.getElementById('overlayCanvas');
     const baseCtx = baseCanvas.getContext('2d', { willReadFrequently: true });
@@ -682,90 +628,62 @@
     const countBadge = document.getElementById('countBadge');
     const testInput = document.getElementById('testInput');
 
-    // ====== 이미지 열기 ======
+    // ====== 이미지 로드 ======
     document.getElementById('openFileBtn').onclick = () => document.getElementById('fileInput').click();
-    document.getElementById('fileInput').onchange = e => {
-      if (e.target.files[0]) loadImageFile(e.target.files[0]);
-    };
+    document.getElementById('fileInput').onchange = e => { if (e.target.files[0]) loadImageFile(e.target.files[0]); };
     canvasScroll.addEventListener('dragover', e => e.preventDefault());
-    canvasScroll.addEventListener('drop', e => {
-      e.preventDefault();
-      if (e.dataTransfer.files[0]) loadImageFile(e.dataTransfer.files[0]);
-    });
+    canvasScroll.addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files[0]) loadImageFile(e.dataTransfer.files[0]); });
 
     function loadImageFile(file) {
       const reader = new FileReader();
       reader.onload = ev => {
         const img = new Image();
         img.onload = () => {
-          state.img = img;
-          state.imgW = img.width;
-          state.imgH = img.height;
+          state.img = img; state.imgW = img.width; state.imgH = img.height;
           state.imageKey = `${file.name}_${img.width}x${img.height}`;
-          if (!state.imageRefHeights[state.imageKey]) {
-            state.imageRefHeights[state.imageKey] = 140;
-          }
+          if (!state.imageRefHeights[state.imageKey]) state.imageRefHeights[state.imageKey] = 140;
+          state.pendingSplits = [];
+          document.getElementById('batchBar').classList.remove('visible');
           baseCanvas.width = overlayCanvas.width = img.width;
           baseCanvas.height = overlayCanvas.height = img.height;
           baseCtx.drawImage(img, 0, 0);
           state.imgData = baseCtx.getImageData(0, 0, img.width, img.height);
-          dropHint.style.display = 'none';
-          canvasWrap.style.display = 'block';
-          fitZoom();
-          renderBaseCanvas();
-          syncCurrentImageRefUI();
-          renderOverlay();
+          dropHint.style.display = 'none'; canvasWrap.style.display = 'block';
+          fitZoom(); renderBaseCanvas(); syncCurrentImageRefUI(); renderOverlay();
         };
         img.src = ev.target.result;
       };
       reader.readAsDataURL(file);
     }
-
-    function getCurrentImageRefHeight() {
-      return state.imageRefHeights[state.imageKey] || 140;
-    }
-
+    function getCurrentImageRefHeight() { return state.imageRefHeights[state.imageKey] || 140; }
     function syncCurrentImageRefUI() {
       const val = getCurrentImageRefHeight();
       document.getElementById('refHeightSlider').value = Math.min(450, Math.max(35, val));
       document.getElementById('refHeightLabel').textContent = `${val}px`;
     }
 
-    // ====== 줌 & 베이스 렌더링 ======
+    // ====== 줌 & 베이스 ======
     function applyZoom(z) {
       state.zoom = Math.max(0.15, Math.min(4, z));
       if (!state.img) return;
-      const w = Math.round(state.imgW * state.zoom) + 'px';
-      const h = Math.round(state.imgH * state.zoom) + 'px';
-      canvasWrap.style.width = w;
-      canvasWrap.style.height = h;
+      const w = Math.round(state.imgW * state.zoom) + 'px', h = Math.round(state.imgH * state.zoom) + 'px';
+      canvasWrap.style.width = w; canvasWrap.style.height = h;
       baseCanvas.style.width = overlayCanvas.style.width = w;
       baseCanvas.style.height = overlayCanvas.style.height = h;
       document.getElementById('zoomLabel').textContent = Math.round(state.zoom * 100) + '%';
     }
-    function fitZoom() {
-      if (!state.img) return;
-      applyZoom(Math.min(1.5, (canvasScroll.clientWidth - 48) / state.imgW));
-    }
+    function fitZoom() { if (state.img) applyZoom(Math.min(1.5, (canvasScroll.clientWidth - 48) / state.imgW)); }
     document.getElementById('zoomInBtn').onclick = () => applyZoom(state.zoom * 1.2);
     document.getElementById('zoomOutBtn').onclick = () => applyZoom(state.zoom / 1.2);
     document.getElementById('zoomFitBtn').onclick = fitZoom;
 
     function renderBaseCanvas() {
       if (!state.imgData) return;
-      if (!document.getElementById('showBinaryChk').checked) {
-        baseCtx.putImageData(state.imgData, 0, 0);
-        return;
-      }
-      const src = state.imgData.data;
-      const out = baseCtx.createImageData(state.imgW, state.imgH);
-      const dst = out.data;
-      const th = state.thresh;
+      if (!document.getElementById('showBinaryChk').checked) { baseCtx.putImageData(state.imgData, 0, 0); return; }
+      const src = state.imgData.data, out = baseCtx.createImageData(state.imgW, state.imgH), dst = out.data, th = state.thresh;
       for (let i = 0; i < src.length; i += 4) {
-        const lum = 0.299 * src[i] + 0.587 * src[i + 1] + 0.114 * src[i + 2];
-        const v = lum < th ? 20 : 255;
-        dst[i] = dst[i + 1] = dst[i + 2] = v;
-        dst[i + 3] = 255;
+        const v = (0.299 * src[i] + 0.587 * src[i + 1] + 0.114 * src[i + 2]) < th ? 20 : 255;
+        dst[i] = dst[i + 1] = dst[i + 2] = v; dst[i + 3] = 255;
       }
       baseCtx.putImageData(out, 0, 0);
     }
@@ -784,36 +702,305 @@
       if (e.key === '2') setSelectMode('lasso');
     });
 
-    document.getElementById('threshSlider').oninput = e => {
-      state.thresh = Number(e.target.value);
-      document.getElementById('threshVal').textContent = state.thresh;
-      renderBaseCanvas();
-    };
-    document.getElementById('closeSlider').oninput = e => {
-      state.closeRadius = Number(e.target.value);
-      document.getElementById('closeVal').textContent = state.closeRadius;
-      drawDraftPreview();
-      scheduleAutoSave();
-    };
+    document.getElementById('threshSlider').oninput = e => { state.thresh = Number(e.target.value); document.getElementById('threshVal').textContent = state.thresh; renderBaseCanvas(); };
+    document.getElementById('closeSlider').oninput = e => { state.closeRadius = Number(e.target.value); document.getElementById('closeVal').textContent = state.closeRadius; drawDraftPreview(); scheduleAutoSave(); };
     document.getElementById('showBinaryChk').onchange = renderBaseCanvas;
-    document.getElementById('presetSketchBtn').onclick = () => {
-      state.thresh = 195; state.closeRadius = 0; state.simplifyEps = 0.6;
-      syncGlobalControls(); renderBaseCanvas(); drawDraftPreview(); liveUpdatePreviewFont(); scheduleAutoSave();
-    };
-    document.getElementById('presetSolidBtn').onclick = () => {
-      state.thresh = 200; state.closeRadius = 2; state.simplifyEps = 1.0;
-      syncGlobalControls(); renderBaseCanvas(); drawDraftPreview(); liveUpdatePreviewFont(); scheduleAutoSave();
-    };
+    document.getElementById('presetSketchBtn').onclick = () => { state.thresh = 195; state.closeRadius = 0; state.simplifyEps = 0.6; syncGlobalControls(); renderBaseCanvas(); drawDraftPreview(); liveUpdatePreviewFont(); scheduleAutoSave(); };
+    document.getElementById('presetSolidBtn').onclick = () => { state.thresh = 200; state.closeRadius = 2; state.simplifyEps = 1.0; syncGlobalControls(); renderBaseCanvas(); drawDraftPreview(); liveUpdatePreviewFont(); scheduleAutoSave(); };
     function syncGlobalControls() {
-      document.getElementById('threshSlider').value = state.thresh;
-      document.getElementById('threshVal').textContent = state.thresh;
-      document.getElementById('closeSlider').value = state.closeRadius;
-      document.getElementById('closeVal').textContent = state.closeRadius;
-      document.getElementById('simplifySlider').value = state.simplifyEps;
-      document.getElementById('simplifyVal').textContent = state.simplifyEps;
+      document.getElementById('threshSlider').value = state.thresh; document.getElementById('threshVal').textContent = state.thresh;
+      document.getElementById('closeSlider').value = state.closeRadius; document.getElementById('closeVal').textContent = state.closeRadius;
+      document.getElementById('simplifySlider').value = state.simplifyEps; document.getElementById('simplifyVal').textContent = state.simplifyEps;
     }
 
-    // ====== 이미지 선택 ======
+    // ====== 🪄 텍스트 기반 자동 줄/글자 DP 분할 엔진 ======
+    function isInkAt(x, y) {
+      const src = state.imgData.data;
+      const idx = (y * state.imgW + x) * 4;
+      return (0.299 * src[idx] + 0.587 * src[idx + 1] + 0.114 * src[idx + 2]) < state.thresh;
+    }
+
+    function detectTextLinesInImage() {
+      const W = state.imgW, H = state.imgH;
+      const rowInk = new Int32Array(H);
+      for (let y = 0; y < H; y++) {
+        let c = 0;
+        for (let x = 0; x < W; x++) if (isInkAt(x, y)) c++;
+        rowInk[y] = c;
+      }
+      // 행 단위로 active band 찾기 (최대 14px 이내 작은 수직 틈은 같은 줄로 병합)
+      const rawBands = [];
+      let inBand = false, startY = 0, gap = 0, lastActiveY = 0, totalInk = 0;
+      for (let y = 0; y < H; y++) {
+        if (rowInk[y] >= 3) {
+          if (!inBand) { inBand = true; startY = y; totalInk = 0; }
+          lastActiveY = y; gap = 0; totalInk += rowInk[y];
+        } else if (inBand) {
+          gap++;
+          if (gap > 14) {
+            rawBands.push({ y0: startY, y1: lastActiveY + 1, ink: totalInk });
+            inBand = false;
+          }
+        }
+      }
+      if (inBand) rawBands.push({ y0: startY, y1: lastActiveY + 1, ink: totalInk });
+      return rawBands.filter(b => (b.y1 - b.y0) >= 16 && b.ink >= 70);
+    }
+
+    function splitLineIntoCharsDP(boxX0, boxY0, boxX1, boxY1, lineStr) {
+      const raw = lineStr.trim();
+      const chars = [];
+      const hasSpaceAfter = [];
+      for (let i = 0; i < raw.length; i++) {
+        if (/\s/.test(raw[i])) continue;
+        chars.push(raw[i]);
+        let sp = false;
+        if (i + 1 < raw.length && /\s/.test(raw[i + 1])) sp = true;
+        hasSpaceAfter.push(sp);
+      }
+      const N = chars.length;
+      if (N === 0) return null;
+
+      // 좌우 빈 여백 타이트하게 자르기
+      let minX = boxX1, maxX = boxX0, minY = boxY1, maxY = boxY0;
+      for (let y = boxY0; y < boxY1; y++) {
+        for (let x = boxX0; x < boxX1; x++) {
+          if (isInkAt(x, y)) {
+            if (x < minX) minX = x; if (x > maxX) maxX = x;
+            if (y < minY) minY = y; if (y > maxY) maxY = y;
+          }
+        }
+      }
+      if (maxX < minX) return null;
+      const x0 = Math.max(0, minX - 4), x1 = Math.min(state.imgW, maxX + 5);
+      const y0 = Math.max(0, minY - 4), y1 = Math.min(state.imgH, maxY + 5);
+      const W = x1 - x0;
+
+      if (N === 1) {
+        return { x0, y0, x1, y1, cuts: [0, W], chars };
+      }
+
+      const colInk = new Int32Array(W);
+      const prefixInk = new Int32Array(W + 1);
+      for (let x = 0; x < W; x++) {
+        let c = 0;
+        for (let y = y0; y < y1; y++) if (isInkAt(x0 + x, y)) c++;
+        colInk[x] = c;
+        prefixInk[x + 1] = prefixInk[x] + c;
+      }
+
+      // 빈 틈 중앙 보너스 계산
+      const valleyDist = new Int32Array(W);
+      let dist = 0;
+      for (let x = 0; x < W; x++) { dist = colInk[x] === 0 ? dist + 1 : 0; valleyDist[x] = dist; }
+      dist = 0;
+      for (let x = W - 1; x >= 0; x--) {
+        dist = colInk[x] === 0 ? dist + 1 : 0;
+        valleyDist[x] = Math.min(12, Math.min(valleyDist[x], dist));
+      }
+
+      // 기대 너비 계산 (문장부호는 좁게, 띄어쓰기 뒤는 간격 반영)
+      const charW = chars.map(c => /[.,;:'"!·]/.test(c) ? 0.28 : 1.0);
+      const stepW = chars.map((_, i) => charW[i] + (hasSpaceAfter[i] ? 0.55 : 0));
+      const totalWeight = stepW.reduce((a, b) => a + b, 0);
+      const unitW = W / totalWeight;
+
+      const targetCut = [0];
+      let acc = 0;
+      for (let k = 0; k < N; k++) {
+        acc += stepW[k];
+        targetCut.push(acc * unitW);
+      }
+
+      // DP: dp[k][x] = k번째 컷을 x에 둘 때 최소 비용
+      const INF = 1e12;
+      const dp = Array.from({ length: N + 1 }, () => new Float64Array(W + 1).fill(INF));
+      const prev = Array.from({ length: N + 1 }, () => new Int32Array(W + 1).fill(-1));
+      dp[0][0] = 0;
+
+      const win = Math.max(40, Math.round(unitW * 0.78));
+      for (let k = 1; k < N; k++) {
+        const expW = stepW[k - 1] * unitW;
+        const tX = targetCut[k];
+        const xMin = Math.max(k * 5, Math.floor(tX - win));
+        const xMax = Math.min(W - (N - k) * 5, Math.ceil(tX + win));
+
+        const prevT = targetCut[k - 1];
+        const pMin = k === 1 ? 0 : Math.max(0, Math.floor(prevT - win));
+        const pMax = k === 1 ? 0 : Math.min(W, Math.ceil(prevT + win));
+
+        for (let x = xMin; x <= xMax; x++) {
+          const cutPenalty = colInk[Math.min(W - 1, x)] * 20
+            - valleyDist[Math.min(W - 1, x)] * 1.8
+            + ((x - tX) / unitW) ** 2 * 14;
+
+          let bestVal = INF, bestP = -1;
+          const pEnd = Math.min(pMax, x - 5);
+          for (let px = pMin; px <= pEnd; px++) {
+            if (dp[k - 1][px] >= INF) continue;
+            const inkInSeg = prefixInk[x] - prefixInk[px];
+            if (inkInSeg < 4) continue;
+            const ratio = (x - px) / Math.max(8, expW);
+            let wPen = ((ratio - 1.0) ** 2) * 12;
+            if (ratio < 0.42) wPen += (0.42 - ratio) * 140;
+            if (ratio > 1.65) wPen += (ratio - 1.65) * 90;
+            const total = dp[k - 1][px] + wPen + cutPenalty;
+            if (total < bestVal) { bestVal = total; bestP = px; }
+          }
+          dp[k][x] = bestVal;
+          prev[k][x] = bestP;
+        }
+      }
+
+      // 마지막 N번째 컷 (x = W)
+      const lastExpW = stepW[N - 1] * unitW;
+      const pMin = Math.max(0, Math.floor(targetCut[N - 1] - win));
+      const pMax = Math.min(W - 5, Math.ceil(targetCut[N - 1] + win));
+      let bestFinal = INF, bestLastP = Math.round(targetCut[N - 1]);
+      for (let px = pMin; px <= pMax; px++) {
+        if (dp[N - 1][px] >= INF) continue;
+        if (prefixInk[W] - prefixInk[px] < 4) continue;
+        const ratio = (W - px) / Math.max(8, lastExpW);
+        let wPen = ((ratio - 1.0) ** 2) * 12;
+        if (ratio < 0.42) wPen += (0.42 - ratio) * 140;
+        const total = dp[N - 1][px] + wPen;
+        if (total < bestFinal) { bestFinal = total; bestLastP = px; }
+      }
+
+      const cuts = new Array(N + 1);
+      cuts[N] = W;
+      let cur = bestLastP;
+      for (let k = N - 1; k >= 1; k--) {
+        if (cur < 0) {
+          // 폴백 균등 분할
+          for (let j = 0; j <= N; j++) cuts[j] = Math.round(targetCut[j]);
+          return { x0, y0, x1, y1, cuts, chars };
+        }
+        cuts[k] = cur;
+        cur = prev[k][cur];
+      }
+      cuts[0] = 0;
+      return { x0, y0, x1, y1, cuts, chars };
+    }
+
+    document.getElementById('autoSplitAllBtn').onclick = () => {
+      if (!state.img) { alert('먼저 손글씨 사진을 열어주세요.'); return; }
+      const textLines = document.getElementById('queueTextarea').value
+        .split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      if (textLines.length === 0) {
+        alert('위 입력칸에 이미지 속 문구를 먼저 붙여넣어 주세요.');
+        return;
+      }
+      applyQueue();
+      const bands = detectTextLinesInImage();
+      if (bands.length !== textLines.length) {
+        alert(
+          `이미지에서 감지된 줄 수(${bands.length}줄)와 입력하신 문구 줄 수(${textLines.length}줄)가 다릅니다.\n\n` +
+          `• 빈 줄을 맞추거나 [진하기] 슬라이더를 조절해 보시고,\n` +
+          `• 혹은 [📏 선택한 1줄 분할]로 한 줄씩 사각형으로 감싸서 분할해 보세요!`
+        );
+        return;
+      }
+
+      const splits = [];
+      let totalChars = 0;
+      for (let i = 0; i < bands.length; i++) {
+        const res = splitLineIntoCharsDP(0, bands[i].y0, state.imgW, bands[i].y1, textLines[i]);
+        if (res) { splits.push(res); totalChars += res.chars.length; }
+      }
+      state.pendingSplits = splits;
+      document.getElementById('batchInfoText').textContent = `🪄 ${splits.length}줄 / 총 ${totalChars}자 분할됨`;
+      document.getElementById('batchBar').classList.add('visible');
+      renderOverlay();
+    };
+
+    document.getElementById('autoSplitRectBtn').onclick = () => {
+      if (!state.img) { alert('먼저 사진을 열어주세요.'); return; }
+      if (!state.lastRectBox) { alert('먼저 사진 위에서 글자 1줄을 사각형으로 크게 드래그해 선택해 주세요.'); return; }
+      const textLines = document.getElementById('queueTextarea').value
+        .split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      // 아직 등록 안 된 글자가 남아있는 첫 번째 줄 자동 제안
+      let defaultLine = textLines.find(line => [...line.replace(/\s+/g, '')].some(c => !state.glyphs.has(c))) || textLines[0] || '';
+      const lineStr = prompt('선택하신 영역의 글자(띄어쓰기 포함)를 입력해 주세요:', defaultLine);
+      if (!lineStr || !lineStr.trim()) return;
+
+      const b = state.lastRectBox;
+      const res = splitLineIntoCharsDP(b.x, b.y, b.x + b.w, b.y + b.h, lineStr);
+      if (!res) { alert('선택한 영역에 진한 글씨가 없습니다.'); return; }
+      state.pendingSplits = [res];
+      document.getElementById('batchInfoText').textContent = `📏 1줄 / ${res.chars.length}자 분할됨`;
+      document.getElementById('batchBar').classList.add('visible');
+      renderOverlay();
+    };
+
+    document.getElementById('cancelBatchBtn').onclick = () => {
+      state.pendingSplits = [];
+      document.getElementById('batchBar').classList.remove('visible');
+      renderOverlay();
+    };
+
+    document.getElementById('commitBatchBtn').onclick = () => {
+      if (state.pendingSplits.length === 0) return;
+      const skipExisting = document.getElementById('skipExistingChk').checked;
+      let added = 0, skipped = 0;
+
+      for (const line of state.pendingSplits) {
+        for (let k = 0; k < line.chars.length; k++) {
+          const ch = line.chars[k];
+          if (skipExisting && state.glyphs.has(ch)) { skipped++; continue; }
+
+          const sx0 = Math.max(0, Math.floor(line.x0 + line.cuts[k]));
+          const sx1 = Math.min(state.imgW, Math.ceil(line.x0 + line.cuts[k + 1]));
+          const sy0 = line.y0, sy1 = line.y1;
+          const bw = sx1 - sx0, bh = sy1 - sy0;
+          if (bw < 2 || bh < 2) continue;
+
+          // 실제 잉크 타이트 크롭
+          let minX = bw, minY = bh, maxX = -1, maxY = -1;
+          const temp = new Uint8Array(bw * bh);
+          for (let y = 0; y < bh; y++) {
+            for (let x = 0; x < bw; x++) {
+              if (isInkAt(sx0 + x, sy0 + y)) {
+                temp[y * bw + x] = 1;
+                if (x < minX) minX = x; if (x > maxX) maxX = x;
+                if (y < minY) minY = y; if (y > maxY) maxY = y;
+              }
+            }
+          }
+          if (maxX < minX) continue;
+          const pad = 2;
+          const cMinX = Math.max(0, minX - pad), cMinY = Math.max(0, minY - pad);
+          const cMaxX = Math.min(bw - 1, maxX + pad), cMaxY = Math.min(bh - 1, maxY + pad);
+          const w = cMaxX - cMinX + 1, h = cMaxY - cMinY + 1;
+          const mask = new Uint8Array(w * h);
+          for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) mask[y * w + x] = temp[(cMinY + y) * bw + (cMinX + x)];
+          }
+
+          state.glyphs.set(ch, {
+            ch, unicode: ch.charCodeAt(0), imageKey: state.imageKey,
+            bbox: { x: sx0 + cMinX, y: sy0 + cMinY, w, h },
+            origMask: new Uint8Array(mask), mask, w, h,
+            scalePct: 100, offsetY: 0, advancePad: 70,
+            sourceRefHeight: getCurrentImageRefHeight(),
+            updatedAt: Date.now()
+          });
+          added++;
+        }
+      }
+
+      state.pendingSplits = [];
+      document.getElementById('batchBar').classList.remove('visible');
+      recalcCurrentImageRefHeight();
+      refreshGlyphList();
+      renderOverlay();
+      liveUpdatePreviewFont();
+      suggestNextChar();
+      scheduleAutoSave();
+      glyphStatus.textContent = `🎉 일괄 등록 완료! (${added}자 추가${skipped ? `, 중복 ${skipped}자 건너뜀` : ''})`;
+    };
+
+    // ====== 캔버스 포인터 이벤트 (분할 경계선 드래그 + 일반 선택) ======
     function getImgCoords(e) {
       const r = overlayCanvas.getBoundingClientRect();
       return {
@@ -822,19 +1009,54 @@
       };
     }
 
+    function findDividerHit(pt) {
+      const tol = Math.max(8, 10 / state.zoom);
+      for (let li = 0; li < state.pendingSplits.length; li++) {
+        const line = state.pendingSplits[li];
+        if (pt.y < line.y0 - 8 || pt.y > line.y1 + 8) continue;
+        for (let ci = 0; ci < line.cuts.length; ci++) {
+          const cx = line.x0 + line.cuts[ci];
+          if (Math.abs(pt.x - cx) <= tol) return { lineIdx: li, cutIdx: ci };
+        }
+      }
+      return null;
+    }
+
     overlayCanvas.addEventListener('pointerdown', e => {
       if (!state.img) return;
       overlayCanvas.setPointerCapture(e.pointerId);
       const pt = getImgCoords(e);
+
+      if (state.pendingSplits.length > 0) {
+        const hit = findDividerHit(pt);
+        if (hit) { state.draggingDivider = hit; return; }
+      }
+
       state.isSelecting = true;
-      state.startPt = pt;
-      state.currPt = pt;
-      state.lassoPts = [pt];
+      state.startPt = pt; state.currPt = pt; state.lassoPts = [pt];
       renderOverlay();
     });
+
     overlayCanvas.addEventListener('pointermove', e => {
-      if (!state.isSelecting) return;
+      if (!state.img) return;
       const pt = getImgCoords(e);
+
+      if (state.draggingDivider) {
+        const { lineIdx, cutIdx } = state.draggingDivider;
+        const line = state.pendingSplits[lineIdx];
+        const relX = pt.x - line.x0;
+        const minC = cutIdx === 0 ? -line.x0 : line.cuts[cutIdx - 1] + 6;
+        const maxC = cutIdx === line.cuts.length - 1 ? (state.imgW - line.x0) : line.cuts[cutIdx + 1] - 6;
+        line.cuts[cutIdx] = Math.max(minC, Math.min(maxC, relX));
+        renderOverlay();
+        return;
+      }
+
+      if (!state.isSelecting && state.pendingSplits.length > 0) {
+        overlayCanvas.style.cursor = findDividerHit(pt) ? 'ew-resize' : 'crosshair';
+      }
+
+      if (!state.isSelecting) return;
       state.currPt = pt;
       if (state.selectMode === 'lasso') {
         const last = state.lassoPts[state.lassoPts.length - 1];
@@ -842,7 +1064,9 @@
       }
       renderOverlay();
     });
+
     overlayCanvas.addEventListener('pointerup', () => {
+      if (state.draggingDivider) { state.draggingDivider = null; return; }
       if (!state.isSelecting) return;
       state.isSelecting = false;
       extractFromSelection();
@@ -853,22 +1077,57 @@
       if (!state.img) return;
       overlayCtx.clearRect(0, 0, state.imgW, state.imgH);
 
-      // 현재 열려있는 사진에서 추출된 글자 박스만 표시!
+      // 등록 완료된 글자 (초록 점선)
       overlayCtx.save();
       overlayCtx.lineWidth = Math.max(1.5, 1.5 / state.zoom);
-      overlayCtx.font = `bold ${Math.max(14, Math.round(14 / state.zoom))}px sans-serif`;
+      overlayCtx.font = `bold ${Math.max(13, Math.round(13 / state.zoom))}px sans-serif`;
       for (const [ch, g] of state.glyphs.entries()) {
         if (!g.bbox || g.imageKey !== state.imageKey) continue;
         const { x, y, w, h } = g.bbox;
-        overlayCtx.strokeStyle = 'rgba(22, 163, 74, 0.78)';
-        overlayCtx.fillStyle = 'rgba(22, 163, 74, 0.08)';
+        overlayCtx.strokeStyle = 'rgba(22, 163, 74, 0.72)';
+        overlayCtx.fillStyle = 'rgba(22, 163, 74, 0.07)';
         overlayCtx.setLineDash([6, 4]);
         overlayCtx.fillRect(x, y, w, h);
         overlayCtx.strokeRect(x, y, w, h);
         overlayCtx.fillStyle = '#15803d';
-        overlayCtx.fillText(ch, x, Math.max(16, y - 4));
+        overlayCtx.fillText(ch, x, Math.max(14, y - 4));
       }
       overlayCtx.restore();
+
+      // 자동 분할 검수 박스 (보라/분홍 드래그 가능)
+      if (state.pendingSplits.length > 0) {
+        overlayCtx.save();
+        const lw = Math.max(2, 2 / state.zoom);
+        overlayCtx.font = `bold ${Math.max(15, Math.round(16 / state.zoom))}px sans-serif`;
+        for (const line of state.pendingSplits) {
+          for (let k = 0; k < line.chars.length; k++) {
+            const x = line.x0 + line.cuts[k], w = line.cuts[k + 1] - line.cuts[k];
+            const y = line.y0, h = line.y1 - line.y0;
+            overlayCtx.fillStyle = k % 2 === 0 ? 'rgba(147, 51, 234, 0.09)' : 'rgba(236, 72, 153, 0.09)';
+            overlayCtx.fillRect(x, y, w, h);
+            overlayCtx.strokeStyle = 'rgba(147, 51, 234, 0.45)';
+            overlayCtx.lineWidth = lw * 0.7;
+            overlayCtx.strokeRect(x, y, w, h);
+            overlayCtx.fillStyle = '#7e22ce';
+            overlayCtx.fillText(line.chars[k], x + 3, Math.max(16, y - 4));
+          }
+          // 드래그 가능한 세로 경계선 + 핸들
+          for (let ci = 0; ci < line.cuts.length; ci++) {
+            const cx = line.x0 + line.cuts[ci];
+            overlayCtx.strokeStyle = '#db2777';
+            overlayCtx.lineWidth = lw;
+            overlayCtx.beginPath();
+            overlayCtx.moveTo(cx, line.y0);
+            overlayCtx.lineTo(cx, line.y1);
+            overlayCtx.stroke();
+            overlayCtx.fillStyle = '#db2777';
+            overlayCtx.beginPath();
+            overlayCtx.arc(cx, (line.y0 + line.y1) / 2, Math.max(4, 4 / state.zoom), 0, Math.PI * 2);
+            overlayCtx.fill();
+          }
+        }
+        overlayCtx.restore();
+      }
 
       if (state.isSelecting) {
         overlayCtx.save();
@@ -876,19 +1135,14 @@
         overlayCtx.fillStyle = 'rgba(37, 99, 235, 0.12)';
         overlayCtx.lineWidth = Math.max(2, 2 / state.zoom);
         if (state.selectMode === 'rect' && state.startPt && state.currPt) {
-          const x = Math.min(state.startPt.x, state.currPt.x);
-          const y = Math.min(state.startPt.y, state.currPt.y);
-          const w = Math.abs(state.currPt.x - state.startPt.x);
-          const h = Math.abs(state.currPt.y - state.startPt.y);
-          overlayCtx.fillRect(x, y, w, h);
-          overlayCtx.strokeRect(x, y, w, h);
+          const x = Math.min(state.startPt.x, state.currPt.x), y = Math.min(state.startPt.y, state.currPt.y);
+          const w = Math.abs(state.currPt.x - state.startPt.x), h = Math.abs(state.currPt.y - state.startPt.y);
+          overlayCtx.fillRect(x, y, w, h); overlayCtx.strokeRect(x, y, w, h);
         } else if (state.selectMode === 'lasso' && state.lassoPts.length > 1) {
           overlayCtx.beginPath();
           overlayCtx.moveTo(state.lassoPts[0].x, state.lassoPts[0].y);
           for (let i = 1; i < state.lassoPts.length; i++) overlayCtx.lineTo(state.lassoPts[i].x, state.lassoPts[i].y);
-          overlayCtx.closePath();
-          overlayCtx.fill();
-          overlayCtx.stroke();
+          overlayCtx.closePath(); overlayCtx.fill(); overlayCtx.stroke();
         }
         overlayCtx.restore();
       }
@@ -905,101 +1159,67 @@
         if (state.lassoPts.length < 3) return;
         minX = state.imgW; minY = state.imgH; maxX = 0; maxY = 0;
         for (const p of state.lassoPts) {
-          if (p.x < minX) minX = Math.floor(p.x);
-          if (p.y < minY) minY = Math.floor(p.y);
-          if (p.x > maxX) maxX = Math.ceil(p.x);
-          if (p.y > maxY) maxY = Math.ceil(p.y);
+          if (p.x < minX) minX = Math.floor(p.x); if (p.y < minY) minY = Math.floor(p.y);
+          if (p.x > maxX) maxX = Math.ceil(p.x); if (p.y > maxY) maxY = Math.ceil(p.y);
         }
       }
       minX = Math.max(0, minX); minY = Math.max(0, minY);
       maxX = Math.min(state.imgW, maxX); maxY = Math.min(state.imgH, maxY);
       const boxW = maxX - minX, boxH = maxY - minY;
       if (boxW < 4 || boxH < 4) return;
+      if (state.selectMode === 'rect') state.lastRectBox = { x: minX, y: minY, w: boxW, h: boxH };
 
       if (state.selectMode === 'lasso') {
-        const mc = document.createElement('canvas');
-        mc.width = boxW; mc.height = boxH;
-        const mctx = mc.getContext('2d');
-        mctx.fillStyle = '#fff';
-        mctx.beginPath();
+        const mc = document.createElement('canvas'); mc.width = boxW; mc.height = boxH;
+        const mctx = mc.getContext('2d'); mctx.fillStyle = '#fff'; mctx.beginPath();
         mctx.moveTo(state.lassoPts[0].x - minX, state.lassoPts[0].y - minY);
         for (let i = 1; i < state.lassoPts.length; i++) mctx.lineTo(state.lassoPts[i].x - minX, state.lassoPts[i].y - minY);
-        mctx.closePath();
-        mctx.fill();
+        mctx.closePath(); mctx.fill();
         lassoMask = mctx.getImageData(0, 0, boxW, boxH).data;
       }
 
-      const src = state.imgData.data;
-      const th = state.thresh;
+      const src = state.imgData.data, th = state.thresh;
       let inkMinX = boxW, inkMinY = boxH, inkMaxX = -1, inkMaxY = -1;
       const temp = new Uint8Array(boxW * boxH);
-
       for (let y = 0; y < boxH; y++) {
         for (let x = 0; x < boxW; x++) {
           if (lassoMask && lassoMask[(y * boxW + x) * 4] < 128) continue;
           const idx = ((minY + y) * state.imgW + (minX + x)) * 4;
-          const lum = 0.299 * src[idx] + 0.587 * src[idx + 1] + 0.114 * src[idx + 2];
-          if (lum < th) {
+          if ((0.299 * src[idx] + 0.587 * src[idx + 1] + 0.114 * src[idx + 2]) < th) {
             temp[y * boxW + x] = 1;
-            if (x < inkMinX) inkMinX = x;
-            if (y < inkMinY) inkMinY = y;
-            if (x > inkMaxX) inkMaxX = x;
-            if (y > inkMaxY) inkMaxY = y;
+            if (x < inkMinX) inkMinX = x; if (y < inkMinY) inkMinY = y;
+            if (x > inkMaxX) inkMaxX = x; if (y > inkMaxY) inkMaxY = y;
           }
         }
       }
+      if (inkMaxX < inkMinX) { glyphStatus.textContent = '⚠️ 선택한 영역에 진한 글씨 획이 없습니다.'; return; }
 
-      if (inkMaxX < inkMinX) {
-        glyphStatus.textContent = '⚠️ 선택한 영역에 진한 글씨 획이 없습니다.';
-        return;
-      }
-
-      const pad = 2;
-      const cMinX = Math.max(0, inkMinX - pad);
-      const cMinY = Math.max(0, inkMinY - pad);
-      const cMaxX = Math.min(boxW - 1, inkMaxX + pad);
-      const cMaxY = Math.min(boxH - 1, inkMaxY + pad);
-      const w = cMaxX - cMinX + 1, h = cMaxY - cMinY + 1;
-      const mask = new Uint8Array(w * h);
-      for (let y = 0; y < h; y++) {
-        for (let x = 0; x < w; x++) mask[y * w + x] = temp[(cMinY + y) * boxW + (cMinX + x)];
-      }
+      const pad = 2, cMinX = Math.max(0, inkMinX - pad), cMinY = Math.max(0, inkMinY - pad);
+      const cMaxX = Math.min(boxW - 1, inkMaxX + pad), cMaxY = Math.min(boxH - 1, inkMaxY + pad);
+      const w = cMaxX - cMinX + 1, h = cMaxY - cMinY + 1, mask = new Uint8Array(w * h);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) mask[y * w + x] = temp[(cMinY + y) * boxW + (cMinX + x)];
 
       state.selectedRegisteredChar = null;
       state.activeDraft = {
-        imageKey: state.imageKey,
-        bbox: { x: minX + cMinX, y: minY + cMinY, w, h },
-        origMask: new Uint8Array(mask),
-        mask,
-        w, h,
-        scalePct: 100,
-        offsetY: 0,
-        advancePad: 70,
-        sourceRefHeight: getCurrentImageRefHeight()
+        imageKey: state.imageKey, bbox: { x: minX + cMinX, y: minY + cMinY, w, h },
+        origMask: new Uint8Array(mask), mask, w, h,
+        scalePct: 100, offsetY: 0, advancePad: 70, sourceRefHeight: getCurrentImageRefHeight()
       };
-      syncDraftControls();
-      drawDraftPreview();
-      suggestNextChar();
-      updateRegisterButtonText();
-      glyphStatus.textContent = `추출 완료 (${w}×${h}px). 필요 시 지우개로 다듬고 등록하세요.`;
+      syncDraftControls(); drawDraftPreview(); suggestNextChar(); updateRegisterButtonText();
+      glyphStatus.textContent = `추출 완료 (${w}×${h}px). 한 줄이면 [📏 선택한 1줄 분할]도 가능합니다.`;
     }
 
     // ====== 모폴로지 클로징 ======
     function applyClosing(mask, w, h, radius) {
       if (radius <= 0) return mask;
-      const pad = radius + 1, pw = w + pad * 2, ph = h + pad * 2;
-      const padded = new Uint8Array(pw * ph);
-      for (let y = 0; y < h; y++) {
-        for (let x = 0; x < w; x++) padded[(y + pad) * pw + (x + pad)] = mask[y * w + x];
-      }
+      const pad = radius + 1, pw = w + pad * 2, ph = h + pad * 2, padded = new Uint8Array(pw * ph);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) padded[(y + pad) * pw + (x + pad)] = mask[y * w + x];
       const dil = new Uint8Array(pw * ph);
       for (let y = pad; y < ph - pad; y++) {
         for (let x = pad; x < pw - pad; x++) {
           let on = 0;
-          for (let dy = -radius; dy <= radius && !on; dy++) {
-            for (let dx = -radius; dx <= radius; dx++) {
-              if (dx * dx + dy * dy <= radius * radius + 0.5 && padded[(y + dy) * pw + (x + dx)]) { on = 1; break; }
-            }
+          for (let dy = -radius; dy <= radius && !on; dy++) for (let dx = -radius; dx <= radius; dx++) {
+            if (dx * dx + dy * dy <= radius * radius + 0.5 && padded[(y + dy) * pw + (x + dx)]) { on = 1; break; }
           }
           dil[y * pw + x] = on;
         }
@@ -1009,10 +1229,8 @@
         for (let x = 0; x < w; x++) {
           const py = y + pad, px = x + pad;
           let all = 1;
-          for (let dy = -radius; dy <= radius && all; dy++) {
-            for (let dx = -radius; dx <= radius; dx++) {
-              if (dx * dx + dy * dy <= radius * radius + 0.5 && !dil[(py + dy) * pw + (px + dx)]) { all = 0; break; }
-            }
+          for (let dy = -radius; dy <= radius && all; dy++) for (let dx = -radius; dx <= radius; dx++) {
+            if (dx * dx + dy * dy <= radius * radius + 0.5 && !dil[(py + dy) * pw + (px + dx)]) { all = 0; break; }
           }
           out[y * w + x] = all;
         }
@@ -1022,195 +1240,128 @@
 
     // ====== 미리보기 & 지우개 ======
     function syncDraftControls() {
-      const d = state.activeDraft;
-      if (!d) return;
-      document.getElementById('scalePctSlider').value = d.scalePct;
-      document.getElementById('scalePctVal').textContent = d.scalePct + '%';
-      document.getElementById('offsetYSlider').value = d.offsetY;
-      document.getElementById('offsetYVal').textContent = d.offsetY;
-      document.getElementById('advancePadSlider').value = d.advancePad;
-      document.getElementById('advancePadVal').textContent = d.advancePad;
+      const d = state.activeDraft; if (!d) return;
+      document.getElementById('scalePctSlider').value = d.scalePct; document.getElementById('scalePctVal').textContent = d.scalePct + '%';
+      document.getElementById('offsetYSlider').value = d.offsetY; document.getElementById('offsetYVal').textContent = d.offsetY;
+      document.getElementById('advancePadSlider').value = d.advancePad; document.getElementById('advancePadVal').textContent = d.advancePad;
     }
-
     function getPreviewTransform(d) {
-      const cw = previewCanvas.width, ch = previewCanvas.height, pad = 16;
+      const cw = previewCanvas.width, ch = previewCanvas.height, pad = 14;
       const s = Math.min((cw - pad * 2) / d.w, (ch - pad * 2) / d.h);
       return { s, ox: (cw - d.w * s) / 2, oy: (ch - d.h * s) / 2 };
     }
-
     function drawDraftPreview() {
       const cw = previewCanvas.width, ch = previewCanvas.height;
       prevCtx.clearRect(0, 0, cw, ch);
-      prevCtx.save();
-      prevCtx.strokeStyle = '#e5e7eb';
-      prevCtx.setLineDash([4, 4]);
-      prevCtx.beginPath();
-      prevCtx.moveTo(0, ch - 26); prevCtx.lineTo(cw, ch - 26);
-      prevCtx.moveTo(0, 26); prevCtx.lineTo(cw, 26);
-      prevCtx.stroke();
+      prevCtx.save(); prevCtx.strokeStyle = '#e5e7eb'; prevCtx.setLineDash([4, 4]);
+      prevCtx.beginPath(); prevCtx.moveTo(0, ch - 24); prevCtx.lineTo(cw, ch - 24); prevCtx.moveTo(0, 24); prevCtx.lineTo(cw, 24); prevCtx.stroke();
       prevCtx.restore();
 
-      const d = state.activeDraft;
-      if (!d) return;
+      const d = state.activeDraft; if (!d) return;
       const { s, ox, oy } = getPreviewTransform(d);
       const procMask = applyClosing(d.mask, d.w, d.h, state.closeRadius);
-
       prevCtx.fillStyle = document.getElementById('showVectorChk').checked ? 'rgba(0,0,0,0.16)' : '#111827';
-      for (let y = 0; y < d.h; y++) {
-        for (let x = 0; x < d.w; x++) {
-          if (procMask[y * d.w + x]) prevCtx.fillRect(ox + x * s, oy + y * s, Math.ceil(s), Math.ceil(s));
-        }
-      }
+      for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) if (procMask[y * d.w + x]) prevCtx.fillRect(ox + x * s, oy + y * s, Math.ceil(s), Math.ceil(s));
 
       if (document.getElementById('showVectorChk').checked) {
         const loops = extractContourLoops(procMask, d.w, d.h, state.simplifyEps);
-        prevCtx.save();
-        prevCtx.fillStyle = 'rgba(17, 24, 39, 0.9)';
-        prevCtx.beginPath();
+        prevCtx.save(); prevCtx.fillStyle = 'rgba(17, 24, 39, 0.9)'; prevCtx.beginPath();
         for (const poly of loops) drawSmoothPolyCanvas(prevCtx, poly, ox, oy, s);
-        prevCtx.fill('nonzero');
-        prevCtx.restore();
+        prevCtx.fill('nonzero'); prevCtx.restore();
       }
     }
-
     function drawSmoothPolyCanvas(ctx, pts, ox, oy, s) {
-      const n = pts.length;
-      if (n < 3) return;
+      const n = pts.length; if (n < 3) return;
       const mx = p => ox + p.x * s, my = p => oy + p.y * s;
       const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
-      const st = mid(pts[n - 1], pts[0]);
-      ctx.moveTo(mx(st), my(st));
+      const st = mid(pts[n - 1], pts[0]); ctx.moveTo(mx(st), my(st));
       for (let i = 0; i < n; i++) {
-        const pPrev = pts[(i - 1 + n) % n], pCurr = pts[i], pNext = pts[(i + 1) % n];
-        const mNext = mid(pCurr, pNext);
-        const v1x = pCurr.x - pPrev.x, v1y = pCurr.y - pPrev.y;
-        const v2x = pNext.x - pCurr.x, v2y = pNext.y - pCurr.y;
-        const len = Math.hypot(v1x, v1y) * Math.hypot(v2x, v2y);
-        const cosA = len > 0 ? (v1x * v2x + v1y * v2y) / len : 1;
-        if (cosA < 0.05) {
-          ctx.lineTo(mx(pCurr), my(pCurr));
-          ctx.lineTo(mx(mNext), my(mNext));
-        } else {
-          ctx.quadraticCurveTo(mx(pCurr), my(pCurr), mx(mNext), my(mNext));
-        }
+        const pPrev = pts[(i - 1 + n) % n], pCurr = pts[i], pNext = pts[(i + 1) % n], mNext = mid(pCurr, pNext);
+        const v1x = pCurr.x - pPrev.x, v1y = pCurr.y - pPrev.y, v2x = pNext.x - pCurr.x, v2y = pNext.y - pCurr.y;
+        const len = Math.hypot(v1x, v1y) * Math.hypot(v2x, v2y), cosA = len > 0 ? (v1x * v2x + v1y * v2y) / len : 1;
+        if (cosA < 0.05) { ctx.lineTo(mx(pCurr), my(pCurr)); ctx.lineTo(mx(mNext), my(mNext)); }
+        else ctx.quadraticCurveTo(mx(pCurr), my(pCurr), mx(mNext), my(mNext));
       }
       ctx.closePath();
     }
 
-    document.getElementById('brushEraseBtn').onclick = () => {
-      state.brushMode = 'erase';
-      document.getElementById('brushEraseBtn').classList.add('active');
-      document.getElementById('brushRestoreBtn').classList.remove('active');
-    };
-    document.getElementById('brushRestoreBtn').onclick = () => {
-      state.brushMode = 'restore';
-      document.getElementById('brushRestoreBtn').classList.add('active');
-      document.getElementById('brushEraseBtn').classList.remove('active');
-    };
+    document.getElementById('brushEraseBtn').onclick = () => { state.brushMode = 'erase'; document.getElementById('brushEraseBtn').classList.add('active'); document.getElementById('brushRestoreBtn').classList.remove('active'); };
+    document.getElementById('brushRestoreBtn').onclick = () => { state.brushMode = 'restore'; document.getElementById('brushRestoreBtn').classList.add('active'); document.getElementById('brushEraseBtn').classList.remove('active'); };
     document.getElementById('resetMaskBtn').onclick = () => {
       if (!state.activeDraft) return;
       state.activeDraft.mask = new Uint8Array(state.activeDraft.origMask);
+      if (state.selectedRegisteredChar && state.glyphs.has(state.selectedRegisteredChar)) {
+        state.glyphs.get(state.selectedRegisteredChar).mask = new Uint8Array(state.activeDraft.mask);
+        liveUpdatePreviewFont(); scheduleAutoSave();
+      }
       drawDraftPreview();
     };
-    document.getElementById('brushSizeSlider').oninput = e => {
-      state.brushSize = Number(e.target.value);
-      document.getElementById('brushSizeVal').textContent = state.brushSize + 'px';
-    };
+    document.getElementById('brushSizeSlider').oninput = e => { state.brushSize = Number(e.target.value); document.getElementById('brushSizeVal').textContent = state.brushSize + 'px'; };
 
     function paintBrush(e) {
-      const d = state.activeDraft;
-      if (!d) return;
+      const d = state.activeDraft; if (!d) return;
       const r = previewCanvas.getBoundingClientRect();
-      const cx = (e.clientX - r.left) * (previewCanvas.width / r.width);
-      const cy = (e.clientY - r.top) * (previewCanvas.height / r.height);
+      const cx = (e.clientX - r.left) * (previewCanvas.width / r.width), cy = (e.clientY - r.top) * (previewCanvas.height / r.height);
       const { s, ox, oy } = getPreviewTransform(d);
       const mx = (cx - ox) / s, my = (cy - oy) / s, rad = state.brushSize / s;
       const minX = Math.max(0, Math.floor(mx - rad)), maxX = Math.min(d.w - 1, Math.ceil(mx + rad));
       const minY = Math.max(0, Math.floor(my - rad)), maxY = Math.min(d.h - 1, Math.ceil(my + rad));
-      for (let y = minY; y <= maxY; y++) {
-        for (let x = minX; x <= maxX; x++) {
-          if ((x - mx) ** 2 + (y - my) ** 2 <= rad * rad) {
-            d.mask[y * d.w + x] = state.brushMode === 'erase' ? 0 : d.origMask[y * d.w + x];
-          }
-        }
+      for (let y = minY; y <= maxY; y++) for (let x = minX; x <= maxX; x++) {
+        if ((x - mx) ** 2 + (y - my) ** 2 <= rad * rad) d.mask[y * d.w + x] = state.brushMode === 'erase' ? 0 : d.origMask[y * d.w + x];
       }
       drawDraftPreview();
     }
-    previewCanvas.addEventListener('pointerdown', e => {
-      if (!state.activeDraft) return;
-      previewCanvas.setPointerCapture(e.pointerId);
-      state.isBrushing = true; paintBrush(e);
-    });
+    previewCanvas.addEventListener('pointerdown', e => { if (!state.activeDraft) return; previewCanvas.setPointerCapture(e.pointerId); state.isBrushing = true; paintBrush(e); });
     previewCanvas.addEventListener('pointermove', e => { if (state.isBrushing) paintBrush(e); });
-    previewCanvas.addEventListener('pointerup', () => { state.isBrushing = false; });
+    previewCanvas.addEventListener('pointerup', () => {
+      if (!state.isBrushing) return;
+      state.isBrushing = false;
+      if (state.selectedRegisteredChar && state.glyphs.has(state.selectedRegisteredChar)) {
+        state.glyphs.get(state.selectedRegisteredChar).mask = new Uint8Array(state.activeDraft.mask);
+        liveUpdatePreviewFont(); scheduleAutoSave();
+      }
+    });
 
     function updateSelectedGlyphSetting(key, val) {
       if (!state.activeDraft) return;
       state.activeDraft[key] = val;
       if (state.selectedRegisteredChar && state.glyphs.has(state.selectedRegisteredChar)) {
-        const g = state.glyphs.get(state.selectedRegisteredChar);
-        g[key] = val;
-        liveUpdatePreviewFont();
-        scheduleAutoSave();
+        state.glyphs.get(state.selectedRegisteredChar)[key] = val;
+        liveUpdatePreviewFont(); scheduleAutoSave();
       }
     }
-    document.getElementById('scalePctSlider').oninput = e => {
-      const v = Number(e.target.value);
-      document.getElementById('scalePctVal').textContent = v + '%';
-      updateSelectedGlyphSetting('scalePct', v);
-    };
-    document.getElementById('offsetYSlider').oninput = e => {
-      const v = Number(e.target.value);
-      document.getElementById('offsetYVal').textContent = v;
-      updateSelectedGlyphSetting('offsetY', v);
-    };
-    document.getElementById('advancePadSlider').oninput = e => {
-      const v = Number(e.target.value);
-      document.getElementById('advancePadVal').textContent = v;
-      updateSelectedGlyphSetting('advancePad', v);
-    };
+    document.getElementById('scalePctSlider').oninput = e => { const v = Number(e.target.value); document.getElementById('scalePctVal').textContent = v + '%'; updateSelectedGlyphSetting('scalePct', v); };
+    document.getElementById('offsetYSlider').oninput = e => { const v = Number(e.target.value); document.getElementById('offsetYVal').textContent = v; updateSelectedGlyphSetting('offsetY', v); };
+    document.getElementById('advancePadSlider').oninput = e => { const v = Number(e.target.value); document.getElementById('advancePadVal').textContent = v; updateSelectedGlyphSetting('advancePad', v); };
     document.getElementById('showVectorChk').onchange = drawDraftPreview;
 
     // ====== 벡터 윤곽선 추출 ======
     function extractContourLoops(mask, w, h, simplifyEps) {
       const pw = w + 2, ph = h + 2, g = new Uint8Array(pw * ph);
-      for (let y = 0; y < h; y++) {
-        for (let x = 0; x < w; x++) g[(y + 1) * pw + (x + 1)] = mask[y * w + x];
-      }
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) g[(y + 1) * pw + (x + 1)] = mask[y * w + x];
       const outMap = new Map(), vw = pw + 1;
-      function addEdge(x1, y1, x2, y2) {
-        const k = y1 * vw + x1;
-        let arr = outMap.get(k);
-        if (!arr) { arr = []; outMap.set(k, arr); }
-        arr.push([x2, y2]);
-      }
-      for (let y = 1; y < ph - 1; y++) {
-        for (let x = 1; x < pw - 1; x++) {
-          if (!g[y * pw + x]) continue;
-          if (!g[(y - 1) * pw + x]) addEdge(x + 1, y, x, y);
-          if (!g[y * pw + (x - 1)]) addEdge(x, y, x, y + 1);
-          if (!g[(y + 1) * pw + x]) addEdge(x, y + 1, x + 1, y + 1);
-          if (!g[y * pw + (x + 1)]) addEdge(x + 1, y + 1, x + 1, y);
-        }
+      function addEdge(x1, y1, x2, y2) { const k = y1 * vw + x1; let arr = outMap.get(k); if (!arr) { arr = []; outMap.set(k, arr); } arr.push([x2, y2]); }
+      for (let y = 1; y < ph - 1; y++) for (let x = 1; x < pw - 1; x++) {
+        if (!g[y * pw + x]) continue;
+        if (!g[(y - 1) * pw + x]) addEdge(x + 1, y, x, y);
+        if (!g[y * pw + (x - 1)]) addEdge(x, y, x, y + 1);
+        if (!g[(y + 1) * pw + x]) addEdge(x, y + 1, x + 1, y + 1);
+        if (!g[y * pw + (x + 1)]) addEdge(x + 1, y + 1, x + 1, y);
       }
       const rawLoops = [];
       for (const [startKey, startArr] of outMap.entries()) {
         while (startArr.length > 0) {
-          const sx = startKey % vw, sy = (startKey / vw) | 0;
-          const [nx, ny] = startArr.pop();
+          const sx = startKey % vw, sy = (startKey / vw) | 0, [nx, ny] = startArr.pop();
           const loop = [{ x: sx - 1, y: sy - 1 }];
           let cx = nx, cy = ny, dx = nx - sx, dy = ny - sy, guard = 0;
           while ((cx !== sx || cy !== sy) && guard < 200000) {
-            guard++;
-            loop.push({ x: cx - 1, y: cy - 1 });
+            guard++; loop.push({ x: cx - 1, y: cy - 1 });
             const arr = outMap.get(cy * vw + cx);
             if (!arr || arr.length === 0) break;
             let pickIdx = 0;
             if (arr.length > 1) {
               const prefDx = dy, prefDy = -dx;
-              for (let i = 0; i < arr.length; i++) {
-                if (arr[i][0] - cx === prefDx && arr[i][1] - cy === prefDy) { pickIdx = i; break; }
-              }
+              for (let i = 0; i < arr.length; i++) if (arr[i][0] - cx === prefDx && arr[i][1] - cy === prefDy) { pickIdx = i; break; }
             }
             const [tx, ty] = arr.splice(pickIdx, 1)[0];
             dx = tx - cx; dy = ty - cy; cx = tx; cy = ty;
@@ -1227,7 +1378,6 @@
       }
       return out;
     }
-
     function removeCollinear(pts) {
       const n = pts.length, out = [];
       for (let i = 0; i < n; i++) {
@@ -1238,10 +1388,7 @@
     }
     function polygonArea(pts) {
       let s = 0;
-      for (let i = 0; i < pts.length; i++) {
-        const a = pts[i], b = pts[(i + 1) % pts.length];
-        s += a.x * b.y - b.x * a.y;
-      }
+      for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; s += a.x * b.y - b.x * a.y; }
       return s / 2;
     }
     function dpSegment(pts, eps) {
@@ -1249,196 +1396,117 @@
       const a = pts[0], b = pts[pts.length - 1], dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
       let maxD = -1, idx = 0;
       for (let i = 1; i < pts.length - 1; i++) {
-        const p = pts[i];
-        const d = len === 0 ? Math.hypot(p.x - a.x, p.y - a.y) : Math.abs(dy * p.x - dx * p.y + b.x * a.y - b.y * a.x) / len;
+        const p = pts[i], d = len === 0 ? Math.hypot(p.x - a.x, p.y - a.y) : Math.abs(dy * p.x - dx * p.y + b.x * a.y - b.y * a.x) / len;
         if (d > maxD) { maxD = d; idx = i; }
       }
       if (maxD > eps) return dpSegment(pts.slice(0, idx + 1), eps).slice(0, -1).concat(dpSegment(pts.slice(idx), eps));
       return [a, b];
     }
     function simplifyClosedPolygon(pts, eps) {
-      const n = pts.length;
-      if (n <= 4) return pts;
+      const n = pts.length; if (n <= 4) return pts;
       let maxDist = -1, splitIdx = 1;
-      for (let i = 1; i < n; i++) {
-        const d = (pts[i].x - pts[0].x) ** 2 + (pts[i].y - pts[0].y) ** 2;
-        if (d > maxDist) { maxDist = d; splitIdx = i; }
-      }
-      const p1 = dpSegment(pts.slice(0, splitIdx + 1), eps);
-      const p2 = dpSegment(pts.slice(splitIdx).concat([pts[0]]), eps);
-      return p1.slice(0, -1).concat(p2.slice(0, -1));
+      for (let i = 1; i < n; i++) { const d = (pts[i].x - pts[0].x) ** 2 + (pts[i].y - pts[0].y) ** 2; if (d > maxDist) { maxDist = d; splitIdx = i; } }
+      return dpSegment(pts.slice(0, splitIdx + 1), eps).slice(0, -1).concat(dpSegment(pts.slice(splitIdx).concat([pts[0]]), eps).slice(0, -1));
     }
 
     function buildGlyphVector(g) {
       const procMask = applyClosing(g.mask, g.w, g.h, state.closeRadius);
       let minX = g.w, minY = g.h, maxX = -1, maxY = -1;
-      for (let y = 0; y < g.h; y++) {
-        for (let x = 0; x < g.w; x++) {
-          if (procMask[y * g.w + x]) {
-            if (x < minX) minX = x; if (y < minY) minY = y;
-            if (x > maxX) maxX = x; if (y > maxY) maxY = y;
-          }
-        }
+      for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) {
+        if (procMask[y * g.w + x]) { if (x < minX) minX = x; if (y < minY) minY = y; if (x > maxX) maxX = x; if (y > maxY) maxY = y; }
       }
       const path = new opentype.Path();
       if (maxX < minX) return { path, advanceWidth: 400 };
-
       const loops = extractContourLoops(procMask, g.w, g.h, state.simplifyEps);
-      const refH = g.sourceRefHeight || 140;
-      const scale = (720 / Math.max(20, refH)) * (g.scalePct / 100);
+      const scale = (720 / Math.max(20, g.sourceRefHeight || 140)) * (g.scalePct / 100);
       const lsb = 50, baselineY = -40 + g.offsetY;
       const mapX = px => Math.round((px - minX) * scale + lsb);
       const mapY = py => Math.round(baselineY + (maxY + 1 - py) * scale);
 
       for (const pts of loops) {
-        const n = pts.length;
-        if (n < 3) continue;
+        const n = pts.length; if (n < 3) continue;
         const fpts = pts.map(p => ({ x: mapX(p.x), y: mapY(p.y) }));
         const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
         let curr = mid(fpts[n - 1], fpts[0]);
         path.moveTo(Math.round(curr.x), Math.round(curr.y));
-
         for (let i = 0; i < n; i++) {
-          const pPrev = fpts[(i - 1 + n) % n], pCurr = fpts[i], pNext = fpts[(i + 1) % n];
-          const mNext = mid(pCurr, pNext);
-          const v1x = pCurr.x - pPrev.x, v1y = pCurr.y - pPrev.y;
-          const v2x = pNext.x - pCurr.x, v2y = pNext.y - pCurr.y;
-          const len = Math.hypot(v1x, v1y) * Math.hypot(v2x, v2y);
-          const cosA = len > 0 ? (v1x * v2x + v1y * v2y) / len : 1;
-          if (cosA < 0.05) {
-            path.lineTo(pCurr.x, pCurr.y);
-            path.lineTo(Math.round(mNext.x), Math.round(mNext.y));
-          } else {
+          const pPrev = fpts[(i - 1 + n) % n], pCurr = fpts[i], pNext = fpts[(i + 1) % n], mNext = mid(pCurr, pNext);
+          const v1x = pCurr.x - pPrev.x, v1y = pCurr.y - pPrev.y, v2x = pNext.x - pCurr.x, v2y = pNext.y - pCurr.y;
+          const len = Math.hypot(v1x, v1y) * Math.hypot(v2x, v2y), cosA = len > 0 ? (v1x * v2x + v1y * v2y) / len : 1;
+          if (cosA < 0.05) { path.lineTo(pCurr.x, pCurr.y); path.lineTo(Math.round(mNext.x), Math.round(mNext.y)); }
+          else {
             path.curveTo(
-              Math.round(curr.x + (2 / 3) * (pCurr.x - curr.x)),
-              Math.round(curr.y + (2 / 3) * (pCurr.y - curr.y)),
-              Math.round(mNext.x + (2 / 3) * (pCurr.x - mNext.x)),
-              Math.round(mNext.y + (2 / 3) * (pCurr.y - mNext.y)),
-              Math.round(mNext.x),
-              Math.round(mNext.y)
+              Math.round(curr.x + (2 / 3) * (pCurr.x - curr.x)), Math.round(curr.y + (2 / 3) * (pCurr.y - curr.y)),
+              Math.round(mNext.x + (2 / 3) * (pCurr.x - mNext.x)), Math.round(mNext.y + (2 / 3) * (pCurr.y - mNext.y)),
+              Math.round(mNext.x), Math.round(mNext.y)
             );
           }
           curr = mNext;
         }
         path.close();
       }
-      const advanceWidth = Math.max(120, Math.round(lsb + (maxX - minX + 1) * scale + g.advancePad));
-      return { path, advanceWidth };
+      return { path, advanceWidth: Math.max(120, Math.round(lsb + (maxX - minX + 1) * scale + g.advancePad)) };
     }
 
     // ====== 등록 & 보관함 ======
     function updateRegisterButtonText() {
       const ch = [...charInput.value.trim()][0];
-      const btn = document.getElementById('registerGlyphBtn');
-      btn.textContent = ch && state.glyphs.has(ch) ? `기존 '${ch}' 덮어쓰기 (Enter)` : '글자 등록 (Enter)';
+      document.getElementById('registerGlyphBtn').textContent = ch && state.glyphs.has(ch) ? `기존 '${ch}' 덮어쓰기 (Enter)` : '글자 등록 (Enter)';
     }
     charInput.addEventListener('input', updateRegisterButtonText);
 
     function registerCurrentGlyph() {
-      if (!state.activeDraft) { alert('먼저 사진에서 글자를 선택하거나 목록에서 글자를 클릭하세요.'); return; }
+      if (!state.activeDraft) { alert('먼저 사진에서 글자를 선택하거나 목록에서 클릭하세요.'); return; }
       const raw = charInput.value.trim();
       if (!raw) { alert('글자를 입력해 주세요.'); charInput.focus(); return; }
       const ch = [...raw][0];
-      const imgKey = state.activeDraft.imageKey || state.imageKey;
-      const clone = {
-        ch,
-        unicode: ch.charCodeAt(0),
-        imageKey: imgKey,
+      state.glyphs.set(ch, {
+        ch, unicode: ch.charCodeAt(0), imageKey: state.activeDraft.imageKey || state.imageKey,
         bbox: state.activeDraft.bbox ? { ...state.activeDraft.bbox } : null,
-        origMask: new Uint8Array(state.activeDraft.origMask),
-        mask: new Uint8Array(state.activeDraft.mask),
-        w: state.activeDraft.w,
-        h: state.activeDraft.h,
-        scalePct: state.activeDraft.scalePct,
-        offsetY: state.activeDraft.offsetY,
-        advancePad: state.activeDraft.advancePad,
-        sourceRefHeight: state.activeDraft.sourceRefHeight || getCurrentImageRefHeight(),
-        updatedAt: Date.now()
-      };
-
-      state.glyphs.set(ch, clone);
+        origMask: new Uint8Array(state.activeDraft.origMask), mask: new Uint8Array(state.activeDraft.mask),
+        w: state.activeDraft.w, h: state.activeDraft.h,
+        scalePct: state.activeDraft.scalePct, offsetY: state.activeDraft.offsetY, advancePad: state.activeDraft.advancePad,
+        sourceRefHeight: state.activeDraft.sourceRefHeight || getCurrentImageRefHeight(), updatedAt: Date.now()
+      });
       state.selectedRegisteredChar = ch;
-      recalcCurrentImageRefHeight();
-      refreshGlyphList();
-      renderOverlay();
-      liveUpdatePreviewFont();
-      suggestNextChar();
-      updateRegisterButtonText();
-      scheduleAutoSave();
+      recalcCurrentImageRefHeight(); refreshGlyphList(); renderOverlay(); liveUpdatePreviewFont(); suggestNextChar(); updateRegisterButtonText(); scheduleAutoSave();
       glyphStatus.textContent = `✅ '${ch}' 저장 완료! (누적 ${state.glyphs.size}자)`;
     }
-
     document.getElementById('registerGlyphBtn').onclick = registerCurrentGlyph;
-    charInput.addEventListener('keydown', e => {
-      if (e.isComposing || e.keyCode === 229) return;
-      if (e.key === 'Enter') { e.preventDefault(); registerCurrentGlyph(); }
-    });
+    charInput.addEventListener('keydown', e => { if (e.isComposing || e.keyCode === 229) return; if (e.key === 'Enter') { e.preventDefault(); registerCurrentGlyph(); } });
 
     function recalcCurrentImageRefHeight() {
       if (!state.autoRef) return;
-      const heights = [...state.glyphs.values()]
-        .filter(g => g.imageKey === state.imageKey && g.h > 25)
-        .map(g => g.h)
-        .sort((a, b) => a - b);
+      const heights = [...state.glyphs.values()].filter(g => g.imageKey === state.imageKey && g.h > 25).map(g => g.h).sort((a, b) => a - b);
       if (heights.length === 0) return;
       const ref = heights[Math.floor(heights.length * 0.65)];
       state.imageRefHeights[state.imageKey] = ref;
-      for (const g of state.glyphs.values()) {
-        if (g.imageKey === state.imageKey) g.sourceRefHeight = ref;
-      }
+      for (const g of state.glyphs.values()) if (g.imageKey === state.imageKey) g.sourceRefHeight = ref;
       syncCurrentImageRefUI();
     }
-
-    document.getElementById('autoRefChk').onchange = e => {
-      state.autoRef = e.target.checked;
-      if (state.autoRef) {
-        recalcCurrentImageRefHeight();
-        liveUpdatePreviewFont();
-        scheduleAutoSave();
-      }
-    };
+    document.getElementById('autoRefChk').onchange = e => { state.autoRef = e.target.checked; if (state.autoRef) { recalcCurrentImageRefHeight(); liveUpdatePreviewFont(); scheduleAutoSave(); } };
     document.getElementById('refHeightSlider').oninput = e => {
-      state.autoRef = false;
-      document.getElementById('autoRefChk').checked = false;
-      const val = Number(e.target.value);
-      state.imageRefHeights[state.imageKey] = val;
-      for (const g of state.glyphs.values()) {
-        if (g.imageKey === state.imageKey) g.sourceRefHeight = val;
-      }
-      if (state.activeDraft && state.activeDraft.imageKey === state.imageKey) {
-        state.activeDraft.sourceRefHeight = val;
-      }
-      document.getElementById('refHeightLabel').textContent = `${val}px (수동)`;
-      liveUpdatePreviewFont();
-      scheduleAutoSave();
+      state.autoRef = false; document.getElementById('autoRefChk').checked = false;
+      const val = Number(e.target.value); state.imageRefHeights[state.imageKey] = val;
+      for (const g of state.glyphs.values()) if (g.imageKey === state.imageKey) g.sourceRefHeight = val;
+      if (state.activeDraft && state.activeDraft.imageKey === state.imageKey) state.activeDraft.sourceRefHeight = val;
+      document.getElementById('refHeightLabel').textContent = `${val}px (수동)`; liveUpdatePreviewFont(); scheduleAutoSave();
     };
-    document.getElementById('simplifySlider').oninput = e => {
-      state.simplifyEps = Number(e.target.value);
-      document.getElementById('simplifyVal').textContent = state.simplifyEps;
-      drawDraftPreview();
-      liveUpdatePreviewFont();
-      scheduleAutoSave();
-    };
+    document.getElementById('simplifySlider').oninput = e => { state.simplifyEps = Number(e.target.value); document.getElementById('simplifyVal').textContent = state.simplifyEps; drawDraftPreview(); liveUpdatePreviewFont(); scheduleAutoSave(); };
 
     function refreshGlyphList() {
       countBadge.textContent = `${state.glyphs.size}자 수집됨`;
-      // KS 2350 달성률
       if (KS_2350.length > 0) {
         const ksDone = KS_2350.filter(c => state.glyphs.has(c)).length;
         const pct = ((ksDone / KS_2350.length) * 100).toFixed(1);
         document.getElementById('ksProgressMini').textContent = `KS ${ksDone}/2350 (${pct}%)`;
         document.getElementById('ksProgressFill').style.width = `${pct}%`;
       }
-
-      const q = document.getElementById('searchGlyphInput').value.trim();
-      const sortMode = document.getElementById('sortModeSelect').value;
+      const q = document.getElementById('searchGlyphInput').value.trim(), sortMode = document.getElementById('sortModeSelect').value;
       let entries = [...state.glyphs.entries()];
       if (q) entries = entries.filter(([ch]) => ch.includes(q));
-      if (sortMode === 'alpha') {
-        entries.sort((a, b) => a[0].localeCompare(b[0], 'ko'));
-      } else {
-        entries.sort((a, b) => (b[1].updatedAt || 0) - (a[1].updatedAt || 0));
-      }
+      if (sortMode === 'alpha') entries.sort((a, b) => a[0].localeCompare(b[0], 'ko'));
+      else entries.sort((a, b) => (b[1].updatedAt || 0) - (a[1].updatedAt || 0));
 
       glyphList.innerHTML = '';
       for (const [ch, g] of entries) {
@@ -1447,47 +1515,26 @@
         chip.innerHTML = `<span>${ch}</span><span class="del" title="삭제">×</span>`;
         chip.onclick = e => {
           if (e.target.classList.contains('del')) {
-            state.glyphs.delete(ch);
-            if (state.selectedRegisteredChar === ch) state.selectedRegisteredChar = null;
-            refreshGlyphList();
-            renderOverlay();
-            liveUpdatePreviewFont();
-            suggestNextChar();
-            scheduleAutoSave();
-            return;
+            state.glyphs.delete(ch); if (state.selectedRegisteredChar === ch) state.selectedRegisteredChar = null;
+            refreshGlyphList(); renderOverlay(); liveUpdatePreviewFont(); suggestNextChar(); scheduleAutoSave(); return;
           }
           state.selectedRegisteredChar = ch;
           state.activeDraft = {
-            imageKey: g.imageKey,
-            bbox: g.bbox ? { ...g.bbox } : null,
-            origMask: new Uint8Array(g.origMask),
-            mask: new Uint8Array(g.mask),
-            w: g.w, h: g.h,
-            scalePct: g.scalePct,
-            offsetY: g.offsetY,
-            advancePad: g.advancePad,
-            sourceRefHeight: g.sourceRefHeight
+            imageKey: g.imageKey, bbox: g.bbox ? { ...g.bbox } : null,
+            origMask: new Uint8Array(g.origMask), mask: new Uint8Array(g.mask), w: g.w, h: g.h,
+            scalePct: g.scalePct, offsetY: g.offsetY, advancePad: g.advancePad, sourceRefHeight: g.sourceRefHeight
           };
-          charInput.value = ch;
-          updateRegisterButtonText();
-          syncDraftControls();
-          drawDraftPreview();
-          refreshGlyphList();
+          charInput.value = ch; updateRegisterButtonText(); syncDraftControls(); drawDraftPreview(); refreshGlyphList();
         };
         glyphList.appendChild(chip);
       }
     }
     document.getElementById('searchGlyphInput').oninput = refreshGlyphList;
     document.getElementById('sortModeSelect').onchange = refreshGlyphList;
-
     document.getElementById('clearAllBtn').onclick = () => {
-      if (!confirm(`수집한 ${state.glyphs.size}자를 모두 삭제할까요? (되돌릴 수 없습니다)`)) return;
-      state.glyphs.clear();
-      state.selectedRegisteredChar = null;
-      refreshGlyphList();
-      renderOverlay();
-      liveUpdatePreviewFont();
-      scheduleAutoSave();
+      if (!confirm(`수집한 ${state.glyphs.size}자를 모두 삭제할까요?`)) return;
+      state.glyphs.clear(); state.selectedRegisteredChar = null;
+      refreshGlyphList(); renderOverlay(); liveUpdatePreviewFont(); scheduleAutoSave();
     };
 
     // ====== 문구 도우미 ======
@@ -1498,19 +1545,12 @@
       suggestNextChar();
     }
     document.getElementById('applyQueueBtn').onclick = () => { applyQueue(); scheduleAutoSave(); };
-
     function suggestNextChar() {
       if (state.queueChars.length === 0) return;
       const remaining = state.queueChars.filter(c => !state.glyphs.has(c));
       const statusEl = document.getElementById('queueStatus');
-      if (remaining.length === 0) {
-        statusEl.textContent = `🎉 문구 내 모든 글자(${state.queueChars.length}자) 수집 완료!`;
-        charInput.value = '';
-      } else {
-        const next = remaining[0];
-        statusEl.textContent = `남은 글자 ${remaining.length}/${state.queueChars.length}자 → 다음 추천: '${next}'`;
-        charInput.value = next;
-      }
+      if (remaining.length === 0) { statusEl.textContent = `🎉 문구 내 모든 글자(${state.queueChars.length}자) 수집 완료!`; charInput.value = ''; }
+      else { const next = remaining[0]; statusEl.textContent = `남은 글자 ${remaining.length}/${state.queueChars.length}자 → 다음 추천: '${next}'`; charInput.value = next; }
       updateRegisterButtonText();
     }
 
@@ -1519,139 +1559,92 @@
     document.getElementById('openStatsBtn').onclick = () => { statsModal.classList.add('open'); renderStatsModal(); };
     document.getElementById('closeStatsBtn').onclick = () => statsModal.classList.remove('open');
     statsModal.onclick = e => { if (e.target === statsModal) statsModal.classList.remove('open'); };
-
     document.querySelectorAll('[data-tab]').forEach(btn => {
-      btn.onclick = () => {
-        document.querySelectorAll('[data-tab]').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        state.activeStatsTab = btn.dataset.tab;
-        renderStatsModal();
-      };
+      btn.onclick = () => { document.querySelectorAll('[data-tab]').forEach(b => b.classList.remove('active')); btn.classList.add('active'); state.activeStatsTab = btn.dataset.tab; renderStatsModal(); };
     });
     document.getElementById('onlyMissingChk').onchange = renderStatsModal;
-
     function getActiveCharset() {
       if (state.activeStatsTab === 'core') return CORE_HANGUL;
       if (state.activeStatsTab === 'ks') return KS_2350;
       if (state.activeStatsTab === 'punct') return PUNCT_NUM;
       return ENG_CHARS;
     }
-
     function renderStatsModal() {
-      const charset = getActiveCharset();
-      const onlyMissing = document.getElementById('onlyMissingChk').checked;
+      const charset = getActiveCharset(), onlyMissing = document.getElementById('onlyMissingChk').checked;
       const doneCount = charset.filter(c => state.glyphs.has(c)).length;
       const pct = charset.length ? ((doneCount / charset.length) * 100).toFixed(1) : '0.0';
       document.getElementById('tabSummary').textContent = `달성률: ${doneCount} / ${charset.length}자 (${pct}%) — 초록색이 이미 모은 글자입니다.`;
-
       const list = onlyMissing ? charset.filter(c => !state.glyphs.has(c)) : charset;
-      const grid = document.getElementById('statsGrid');
-      const frag = document.createDocumentFragment();
+      const grid = document.getElementById('statsGrid'), frag = document.createDocumentFragment();
       for (const ch of list) {
         const cell = document.createElement('div');
-        const has = state.glyphs.has(ch);
-        cell.className = 'grid-cell' + (has ? ' done' : '');
-        cell.textContent = ch;
-        frag.appendChild(cell);
+        cell.className = 'grid-cell' + (state.glyphs.has(ch) ? ' done' : '');
+        cell.textContent = ch; frag.appendChild(cell);
       }
-      grid.innerHTML = '';
-      grid.appendChild(frag);
-      document.getElementById('modalCopyMsg').textContent = '';
+      grid.innerHTML = ''; grid.appendChild(frag); document.getElementById('modalCopyMsg').textContent = '';
     }
-
     function getMissingSample() {
       const count = Math.max(1, Number(document.getElementById('pickCountInput').value) || 40);
       return getActiveCharset().filter(c => !state.glyphs.has(c)).slice(0, count).join('');
     }
     document.getElementById('copyMissingBtn').onclick = async () => {
       const sample = getMissingSample();
-      if (!sample) { document.getElementById('modalCopyMsg').textContent = '🎉 이 목록은 모두 완성했습니다!'; return; }
+      if (!sample) { document.getElementById('modalCopyMsg').textContent = '🎉 모두 완성했습니다!'; return; }
       await navigator.clipboard.writeText(sample);
-      document.getElementById('modalCopyMsg').textContent = `✅ ${sample.length}자 복사됨! ("${sample.slice(0, 12)}...")`;
+      document.getElementById('modalCopyMsg').textContent = `✅ ${sample.length}자 복사됨!`;
     };
     document.getElementById('sendMissingToQueueBtn').onclick = () => {
-      const sample = getMissingSample();
-      if (!sample) return;
+      const sample = getMissingSample(); if (!sample) return;
       document.getElementById('queueTextarea').value = sample;
-      applyQueue();
-      scheduleAutoSave();
-      statsModal.classList.remove('open');
+      applyQueue(); scheduleAutoSave(); statsModal.classList.remove('open');
     };
 
     // ====== 폰트 빌드 & 미리보기 ======
     function buildOpenTypeFont() {
-      if (typeof opentype === 'undefined') throw new Error('opentype.js 로드 실패 (인터넷 연결을 확인해 주세요)');
+      if (typeof opentype === 'undefined') throw new Error('opentype.js 로드 실패');
       const familyName = (document.getElementById('fontNameInput').value || 'MyHandwriting').replace(/[^a-zA-Z0-9_-]/g, '') || 'MyHandwriting';
       const notdefGlyph = new opentype.Glyph({ name: '.notdef', advanceWidth: 650, path: new opentype.Path() });
-      const items = [];
-      let hasSpace = false;
+      const items = []; let hasSpace = false;
       for (const [ch, g] of state.glyphs.entries()) {
-        const code = ch.charCodeAt(0);
-        if (code === 32) hasSpace = true;
-        if (code > 65535) continue;
+        const code = ch.charCodeAt(0); if (code === 32) hasSpace = true; if (code > 65535) continue;
         const { path, advanceWidth } = buildGlyphVector(g);
-        items.push(new opentype.Glyph({
-          name: 'uni' + code.toString(16).toUpperCase().padStart(4, '0'),
-          unicode: code,
-          advanceWidth,
-          path
-        }));
+        items.push(new opentype.Glyph({ name: 'uni' + code.toString(16).toUpperCase().padStart(4, '0'), unicode: code, advanceWidth, path }));
       }
       if (!hasSpace) items.push(new opentype.Glyph({ name: 'space', unicode: 32, advanceWidth: 350, path: new opentype.Path() }));
       items.sort((a, b) => a.unicode - b.unicode);
-
-      return new opentype.Font({
-        familyName, styleName: 'Regular', unitsPerEm: 1000, ascender: 800, descender: -200,
-        glyphs: [notdefGlyph, ...items]
-      });
+      return new opentype.Font({ familyName, styleName: 'Regular', unitsPerEm: 1000, ascender: 800, descender: -200, glyphs: [notdefGlyph, ...items] });
     }
-
     async function liveUpdatePreviewFont() {
       if (state.glyphs.size === 0) { testInput.style.fontFamily = 'inherit'; return; }
       try {
-        const buf = buildOpenTypeFont().toArrayBuffer();
-        const face = new FontFace(state.previewFontName, buf);
+        const face = new FontFace(state.previewFontName, buildOpenTypeFont().toArrayBuffer());
         await face.load();
-        for (const f of document.fonts) {
-          if (f.family === state.previewFontName) document.fonts.delete(f);
-        }
+        for (const f of document.fonts) if (f.family === state.previewFontName) document.fonts.delete(f);
         document.fonts.add(face);
         testInput.style.fontFamily = `'${state.previewFontName}', sans-serif`;
       } catch (err) { console.error(err); }
     }
-
-    document.getElementById('testSizeSlider').oninput = e => {
-      const sz = e.target.value + 'px';
-      document.getElementById('testSizeVal').textContent = sz;
-      testInput.style.fontSize = sz;
-    };
+    document.getElementById('testSizeSlider').oninput = e => { const sz = e.target.value + 'px'; document.getElementById('testSizeVal').textContent = sz; testInput.style.fontSize = sz; };
     document.getElementById('fontNameInput').oninput = scheduleAutoSave;
     testInput.addEventListener('input', scheduleAutoSave);
-
     document.getElementById('downloadOtfBtn').onclick = () => {
       if (state.glyphs.size === 0) { alert('최소 1글자 이상 등록해 주세요.'); return; }
       try { buildOpenTypeFont().download(); } catch (err) { alert('폰트 생성 오류: ' + err.message); }
     };
 
-    // ====== 백업 JSON 내보내기 / 불러오기 ======
+    // ====== 백업 저장/불러오기 ======
     document.getElementById('exportJsonBtn').onclick = () => {
       const blob = new Blob([JSON.stringify(serializeProject())], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `${(document.getElementById('fontNameInput').value || 'handwriting')}_backup.json`;
-      a.click();
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+      a.download = `${(document.getElementById('fontNameInput').value || 'handwriting')}_backup.json`; a.click();
     };
     document.getElementById('importJsonBtn').onclick = () => document.getElementById('jsonInput').click();
     document.getElementById('jsonInput').onchange = e => {
-      const file = e.target.files[0];
-      if (!file) return;
+      const file = e.target.files[0]; if (!file) return;
       const reader = new FileReader();
       reader.onload = ev => {
-        try {
-          loadSerializedProject(JSON.parse(ev.target.result));
-          scheduleAutoSave();
-          alert(`백업 불러오기 완료! (총 ${state.glyphs.size}자)`);
-        } catch (err) { alert('불러오기 실패: ' + err.message); }
+        try { loadSerializedProject(JSON.parse(ev.target.result)); scheduleAutoSave(); alert(`백업 불러오기 완료! (총 ${state.glyphs.size}자)`); }
+        catch (err) { alert('불러오기 실패: ' + err.message); }
       };
       reader.readAsText(file);
     };
