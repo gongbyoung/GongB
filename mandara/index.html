@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mandala Audio Visualizer Studio (Modular)</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- 상단 한 줄 컨트롤 바 (미트포앤 스타일) -->
+  <header class="top-bar">
+    <div class="top-left">
+      <span class="brand-badge">MANDALA STUDIO</span>
+      <label class="btn btn-primary" for="audioFileInput">
+        <span>🎵 MP3 불러오기</span>
+        <input type="file" id="audioFileInput" accept="audio/*" hidden />
+      </label>
+      <select id="synthPresetSelect" class="select-control" title="파일 없이 바로 테스트할 내장 신스">
+        <option value="none">-- 내장 테스트 음원 --</option>
+        <option value="piano">🎹 몽환적 피아노 아르페지오</option>
+        <option value="beat">🥁 일렉트로닉 딥 비트</option>
+        <option value="gayageum">🏮 동양풍 수묵 거문고</option>
+      </select>
+      <span id="trackTitle" class="track-title">오디오를 불러오거나 내장 음원을 선택하세요</span>
+    </div>
+
+    <div class="top-center">
+      <button id="playPauseBtn" class="btn btn-icon" title="재생 / 일시정지">▶</button>
+      <button id="stopBtn" class="btn btn-icon" title="정지">■</button>
+      <span id="currentTimeLabel" class="time-label">00:00</span>
+      <input type="range" id="timelineSlider" class="timeline-slider" min="0" max="100" step="0.1" value="0" />
+      <span id="durationLabel" class="time-label">00:00</span>
+    </div>
+
+    <div class="top-right">
+      <div class="segmented-group" id="aspectRatioGroup">
+        <button class="seg-btn active" data-ratio="16:9">16:9 가로</button>
+        <button class="seg-btn" data-ratio="9:16">9:16 쇼츠</button>
+      </div>
+      <button id="recordMp4Btn" class="btn btn-accent">⏺ MP4 영상 저장</button>
+    </div>
+  </header>
+
+  <!-- 중앙 캔버스 스테이지 -->
+  <main class="stage-container">
+    <div class="canvas-wrapper" id="canvasWrapper">
+      <canvas id="mandalaCanvas" width="1280" height="720"></canvas>
+      <div id="recordingIndicator" class="rec-badge hidden">● REC 렌더링 중...</div>
+    </div>
+    <!-- 실시간 분석 HUD -->
+    <div class="hud-overlay">
+      <div class="hud-chip">저음(Bass): <strong id="hudBass">0%</strong></div>
+      <div class="hud-chip">중음(Mid): <strong id="hudMid">0%</strong></div>
+      <div class="hud-chip">고음(Treble): <strong id="hudTreble">0%</strong></div>
+      <div class="hud-chip">감정 테마: <strong id="hudMood">평온 (기본)</strong></div>
+      <div class="hud-chip">대칭 수: <strong id="hudSymmetry">12각</strong></div>
+    </div>
+  </main>
+
+  <!-- 하단 고정 메뉴/설정 패널 -->
+  <footer class="bottom-dock">
+    <nav class="dock-tabs">
+      <button class="dock-tab active" data-tab="tab-lyrics">1. 가사 & 감정 분석</button>
+      <button class="dock-tab" data-tab="tab-shape">2. 만다라 형태 설정</button>
+      <button class="dock-tab" data-tab="tab-mapping">3. 만다라-음악 관계성</button>
+      <button class="dock-tab" data-tab="tab-export">4. 재생 & MP4 출력 설정</button>
+    </nav>
+
+    <div class="dock-panels">
+      <!-- 탭 1: 가사 분석 -->
+      <section id="tab-lyrics" class="dock-panel active">
+        <div class="panel-grid-2">
+          <div class="control-box">
+            <div class="box-header">
+              <label for="lyricsInput"><strong>가사 입력</strong> (일반 줄바꿈 또는 [mm:ss.xx] LRC 시간 태그 지원)</label>
+              <button id="loadSampleLyricsBtn" class="btn btn-sm">샘플 가사 채우기</button>
+            </div>
+            <textarea id="lyricsInput" rows="4" placeholder="[00:02.00] 고요한 달빛 아래 수묵처럼 번지는 밤&#10;[00:07.00] 봄바람 꽃잎 흩날리며 사랑이 피어나네&#10;[00:12.00] 붉은 불꽃처럼 뜨겁게 타오르는 심장 소리&#10;[00:17.00] 빗방울 떨어지는 창가에서 그리움을 노래해"></textarea>
+          </div>
+          <div class="control-box">
+            <strong>실시간 가사/감정 매핑 상태</strong>
+            <div class="mood-preview-box">
+              <p>현재 자막: <span id="previewCurrentLyric" class="highlight-text">-</span></p>
+              <p>감지된 감정 키워드: <span id="previewKeywords" class="tag-list">없음</span></p>
+              <div class="inline-controls">
+                <label><input type="checkbox" id="showSubtitleChk" checked /> 캔버스 자막 오버레이 표시</label>
+                <label>자막 크기: <input type="range" id="subtitleSizeRange" min="18" max="54" value="30" /></label>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 탭 2: 만다라 형태 설정 -->
+      <section id="tab-shape" class="dock-panel">
+        <div class="panel-grid-4">
+          <div class="control-box">
+            <label>화풍 테마 모드</label>
+            <select id="artStyleSelect" class="select-control full-w">
+              <option value="auto">✨ 가사 감정 자동 연동</option>
+              <option value="pastel">🌸 파스텔 수채화 (Pastel)</option>
+              <option value="sumi">🖌️ 동양 수묵화 (Sumi-e Ink)</option>
+              <option value="neon_zen">🌌 몽환 야광 만다라</option>
+            </select>
+          </div>
+          <div class="control-box">
+            <label>기본 대칭 수 (꽃잎 개수): <span id="symmetryVal">12</span>각</label>
+            <input type="range" id="symmetryRange" min="6" max="24" step="2" value="12" />
+            <label class="mt-6"><input type="checkbox" id="autoSymmetryChk" checked /> 가사 감정에 따라 대칭 수 자동 변경</label>
+          </div>
+          <div class="control-box">
+            <label>중첩 레이어 깊이: <span id="layersVal">5</span>겹</label>
+            <input type="range" id="layersRange" min="2" max="9" step="1" value="5" />
+            <label class="mt-6">꽃잎 곡률(뾰족함↔둥글기): <span id="petalCurveVal">0.65</span></label>
+            <input type="range" id="petalCurveRange" min="0.2" max="1.2" step="0.05" value="0.65" />
+          </div>
+          <div class="control-box">
+            <label>선 굵기 & 번짐 강도: <span id="strokeVal">2.0</span></label>
+            <input type="range" id="strokeRange" min="0.5" max="5.0" step="0.25" value="2.0" />
+            <label class="mt-6"><input type="checkbox" id="showParticlesChk" checked /> 꽃잎 끝 이슬/먹물 입자 효과</label>
+          </div>
+        </div>
+      </section>
+
+      <!-- 탭 3: 만다라와 음악의 관계성 적용 -->
+      <section id="tab-mapping" class="dock-panel">
+        <div class="panel-grid-4">
+          <div class="control-box">
+            <label>저음(Bass) → 중심 팽창 민감도: <span id="bassSensVal">1.3</span>x</label>
+            <input type="range" id="bassSensRange" min="0" max="3.0" step="0.1" value="1.3" />
+            <small>킥 드럼과 베이스에 맞춰 만다라 반경이 팽창합니다.</small>
+          </div>
+          <div class="control-box">
+            <label>중음(Mid) → 꽃잎 개화·회전 속도: <span id="midSensVal">1.0</span>x</label>
+            <input type="range" id="midSensRange" min="0" max="3.0" step="0.1" value="1.0" />
+            <small>보컬과 멜로디 대역에 맞춰 층별 교차 회전이 가속됩니다.</small>
+          </div>
+          <div class="control-box">
+            <label>고음(Treble) → 섬세 문양·입자 방출: <span id="trebleSensVal">1.2</span>x</label>
+            <input type="range" id="trebleSensRange" min="0" max="3.0" step="0.1" value="1.2" />
+            <small>하이햇과 고주파 울림이 외곽 세공과 입자를 생성합니다.</small>
+          </div>
+          <div class="control-box">
+            <label>비트 충격(Beat Kick) 파동 강도: <span id="beatPunchVal">1.0</span>x</label>
+            <input type="range" id="beatPunchRange" min="0" max="2.5" step="0.1" value="1.0" />
+            <small>강한 비트가 감지될 때 충격파 링과 문양 맥동을 일으킵니다.</small>
+          </div>
+        </div>
+      </section>
+
+      <!-- 탭 4: 영상 재생 및 저장 설정 -->
+      <section id="tab-export" class="dock-panel">
+        <div class="panel-grid-3">
+          <div class="control-box">
+            <label>출력 해상도 & 프레임레이트</label>
+            <div class="inline-controls">
+              <select id="fpsSelect" class="select-control">
+                <option value="30">30 FPS (표준)</option>
+                <option value="60" selected>60 FPS (부드러움)</option>
+              </select>
+              <select id="qualitySelect" class="select-control">
+                <option value="5000000">일반 화질 (5 Mbps)</option>
+                <option value="10000000" selected>고화질 (10 Mbps)</option>
+                <option value="18000000">초고화질 (18 Mbps)</option>
+              </select>
+            </div>
+          </div>
+          <div class="control-box">
+            <label>자동 렌더링 모드</label>
+            <label class="mt-6"><input type="checkbox" id="recordFromStartChk" checked /> 저장 시작 시 00:00부터 끝까지 자동 녹화 후 다운로드</label>
+            <small>체크 해제 시 원하는 구간만 수동으로 녹화 시작/중지할 수 있습니다.</small>
+          </div>
+          <div class="control-box">
+            <label>렌더링 상태</label>
+            <div id="exportStatusText" class="status-text">대기 중 (브라우저 내장 코덱으로 오디오+영상 동시 인코딩)</div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </footer>
+
+  <!-- 기능별 분리된 6개의 JS 모듈 순차 로드 (로컬 file:// 환경 완벽 호환) -->
+  <script src="js/audioAnalyzer.js"></script>
+  <script src="js/lyricsAnalyzer.js"></script>
+  <script src="js/mandalaShapeConfig.js"></script>
+  <script src="js/musicMandalaMapper.js"></script>
+  <script src="js/mandalaGenerator.js"></script>
+  <script src="js/videoPlayerRecorder.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
