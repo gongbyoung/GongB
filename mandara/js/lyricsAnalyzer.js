@@ -76,8 +76,7 @@ class LyricsAnalyzer {
     this.entries = [];
     if (!rawText || !rawText.trim()) return;
 
-    const lines = rawText.split(/?
-/).map(l => l.trim()).filter(Boolean);
+    const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
     const lrcRegex = /^\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]\s*(.*)$/;
 
     const hasTimeTags = lines.some(line => lrcRegex.test(line));
