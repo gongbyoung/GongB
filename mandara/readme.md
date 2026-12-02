@@ -1,3 +1,5 @@
+<br>
+
 mandala_studio_v2/
 ├── index.html                      # 상단 컨트롤 바 + 캔버스 스테이지 + 6개 설정 탭 도크
 ├── style.css                       # 16:9 / 9:16 반응형 스테이지 및 UI 스타일
@@ -16,3 +18,4 @@ mandala_studio_v2/
     ├── mandalaGenerator.js         # [7] 그라디언트+노이즈 합성, 단일/확산/소멸 3모드, 한 글자 컷 렌더링
     ├── videoPlayerRecorder.js      # [8] 60FPS 렌더 루프, 비율 전환, 오디오+영상 MP4 녹화
     └── app.js                      # 8개 모듈 통합 및 웹 UI 양방향 바인딩
+</br>
