@@ -1,21 +1,29 @@
 /**
  * [모듈 2] js/lyricsAnalyzer.js
- * 역할: 1) SRT 표준 자막(번호 + 00:00:04,626 --> 00:00:10,196 + 다중 줄 대사) 완벽 파싱,
- *       2) LRC 시간 태그([mm:ss.xx]) 파싱,
- *       3) 순수 글(Plain Text) 전체 수용 모드 지원,
- *       4) 한글 초성·중성·종성 분해 및 글자 단위 타이밍 산출을 담당합니다.
+ * 역할: SRT/LRC/순수 글 파싱, 초성·중성·종성 분해 및 현재 재생 중인 자막/음절의 실제 자음·모음 시퀀스 제공
  */
 window.MandalaApp = window.MandalaApp || {};
 
 class LyricsAnalyzer {
   constructor() {
     this.scenes = [];
-    this.inputMode = 'auto'; // 'auto' | 'srt' | 'plain'
+    this.inputMode = 'auto';
     this.detectedFormat = 'srt';
 
     this.CHOSEONG = ['ㄱ','ㄲ','ㄴ','ㄷ','ㄸ','ㄹ','ㅁ','ㅂ','ㅃ','ㅅ','ㅆ','ㅇ','ㅈ','ㅉ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
     this.JUNGSEONG = ['ㅏ','ㅐ','ㅑ','ㅒ','ㅓ','ㅔ','ㅕ','ㅖ','ㅗ','ㅘ','ㅙ','ㅚ','ㅛ','ㅜ','ㅝ','ㅞ','ㅟ','ㅠ','ㅡ','ㅢ','ㅣ'];
     this.JONGSEONG = ['','ㄱ','ㄲ','ㄳ','ㄴ','ㄵ','ㄶ','ㄷ','ㄹ','ㄺ','ㄻ','ㄼ','ㄽ','ㄾ','ㄿ','ㅀ','ㅁ','ㅂ','ㅄ','ㅅ','ㅆ','ㅇ','ㅈ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+
+    // 겹받침/쌍자음을 기본 조형 자음으로 매핑
+    this.BASE_CONSONANT_MAP = {
+      'ㄲ': 'ㄱ', 'ㄳ': 'ㄱ',
+      'ㄵ': 'ㄴ', 'ㄶ': 'ㄴ',
+      'ㄸ': 'ㄷ',
+      'ㄺ': 'ㄹ', 'ㄻ': 'ㄹ', 'ㄼ': 'ㄹ', 'ㄽ': 'ㄹ', 'ㄾ': 'ㄹ', 'ㄿ': 'ㄹ', 'ㅀ': 'ㄹ',
+      'ㅃ': 'ㅂ', 'ㅄ': 'ㅂ',
+      'ㅆ': 'ㅅ',
+      'ㅉ': 'ㅈ'
+    };
 
     this.VERTICAL_VOWELS = new Set(['ㅣ', 'ㅏ', 'ㅓ', 'ㅑ', 'ㅕ']);
     this.HORIZONTAL_VOWELS = new Set(['ㅡ', 'ㅗ', 'ㅜ', 'ㅛ', 'ㅠ']);
@@ -24,26 +32,43 @@ class LyricsAnalyzer {
     this.CIRCLE_CONSONANTS = new Set(['ㅇ', 'ㅎ']);
   }
 
+  normalizeConsonant(c) {
+    if (!c) return '';
+    return this.BASE_CONSONANT_MAP[c] || c;
+  }
+
   decomposeHangulChar(ch) {
     const code = ch.charCodeAt(0) - 0xAC00;
     if (code < 0 || code > 11171) {
-      return { char: ch, isHangul: false, cho: '', jung: '', jong: '' };
+      return { char: ch, isHangul: false, cho: '', jung: '', jong: '', jamoList: [] };
     }
     const choIdx = Math.floor(code / 588);
     const jungIdx = Math.floor((code % 588) / 28);
     const jongIdx = code % 28;
+
+    const cho = this.CHOSEONG[choIdx];
+    const jung = this.JUNGSEONG[jungIdx];
+    const jong = this.JONGSEONG[jongIdx];
+
+    const jamoList = [this.normalizeConsonant(cho), jung];
+    if (jong) jamoList.push(this.normalizeConsonant(jong));
+
     return {
       char: ch,
       isHangul: true,
-      cho: this.CHOSEONG[choIdx],
-      jung: this.JUNGSEONG[jungIdx],
-      jong: this.JONGSEONG[jongIdx]
+      cho: this.normalizeConsonant(cho),
+      jung,
+      jong: this.normalizeConsonant(jong),
+      jamoList
     };
   }
 
   analyzeJamoProfile(text) {
     const consonantCount = {};
     const vowelCount = {};
+    const orderedConsonants = [];
+    const orderedAllJamo = [];
+
     let vertScore = 0, horizScore = 0, diagScore = 0;
     let rightAngleScore = 0, circleScore = 0, flowScore = 0;
     let batchimCount = 0;
@@ -55,12 +80,17 @@ class LyricsAnalyzer {
       syllables.push(info);
       if (!info.isHangul) continue;
 
+      orderedConsonants.push(info.cho);
+      orderedAllJamo.push(info.cho, info.jung);
+
       consonantCount[info.cho] = (consonantCount[info.cho] || 0) + 1;
       vowelCount[info.jung] = (vowelCount[info.jung] || 0) + 1;
 
       if (info.jong) {
         batchimCount++;
-        consonantCount[info.jong] = (consonantCount[info.jong] || 0) + 0.5;
+        orderedConsonants.push(info.jong);
+        orderedAllJamo.push(info.jong);
+        consonantCount[info.jong] = (consonantCount[info.jong] || 0) + 1;
       }
 
       if (this.VERTICAL_VOWELS.has(info.jung)) vertScore++;
@@ -74,12 +104,10 @@ class LyricsAnalyzer {
 
     const dominantConsonants = Object.entries(consonantCount)
       .sort((a, b) => b[1] - a[1])
-      .slice(0, 5)
       .map(e => e[0]);
 
     const dominantVowels = Object.entries(vowelCount)
       .sort((a, b) => b[1] - a[1])
-      .slice(0, 5)
       .map(e => e[0]);
 
     let axisDirection = 'horizontal_calm';
@@ -104,6 +132,8 @@ class LyricsAnalyzer {
 
     return {
       syllables,
+      orderedConsonants,
+      orderedAllJamo,
       dominantConsonants,
       dominantVowels,
       axisDirection,
@@ -114,9 +144,6 @@ class LyricsAnalyzer {
     };
   }
 
-  /**
-   * SRT 타임코드(00:00:04,626 또는 00:00:04.626)를 초(Seconds)로 변환
-   */
   _parseSrtTimeToSeconds(timeStr) {
     const match = timeStr.trim().match(/^(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})$/);
     if (!match) return 0;
@@ -127,9 +154,6 @@ class LyricsAnalyzer {
     return h * 3600 + m * 60 + s + ms;
   }
 
-  /**
-   * SRT 블록 파싱 (순번 번호와 타임코드 줄을 제외하고 순수 대사만 추출)
-   */
   _parseSrtBlocks(rawText) {
     const normalized = rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
     const blocks = normalized.split(/\n\s*\n+/);
@@ -155,7 +179,6 @@ class LyricsAnalyzer {
       }
 
       if (timeLineIdx !== -1) {
-        // 타임코드 다음 줄부터 끝까지를 하나의 자막 문장으로 합침 (HTML 태그 제거)
         const textLines = lines.slice(timeLineIdx + 1).map(l => l.replace(/<[^>]+>/g, '').trim()).filter(Boolean);
         const text = textLines.join(' ');
         if (text) {
@@ -167,27 +190,19 @@ class LyricsAnalyzer {
     return entries;
   }
 
-  /**
-   * 입력 모드('auto' | 'srt' | 'plain')에 따라 가사를 장면 배열로 변환
-   */
   parseLyricsToScenes(rawText, totalDuration = 30) {
     this.scenes = [];
     if (!rawText || !rawText.trim()) return [];
 
     const srtArrowPattern = /\d{1,2}:\d{2}:\d{2}[,.]\d{1,3}\s*-->\s*\d{1,2}:\d{2}:\d{2}[,.]\d{1,3}/;
     const lrcRegex = /^\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]\s*(.*)$/;
-
     const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
 
     let effectiveFormat = this.inputMode;
     if (effectiveFormat === 'auto') {
-      if (srtArrowPattern.test(rawText)) {
-        effectiveFormat = 'srt';
-      } else if (lines.some(l => lrcRegex.test(l))) {
-        effectiveFormat = 'lrc';
-      } else {
-        effectiveFormat = 'plain';
-      }
+      if (srtArrowPattern.test(rawText)) effectiveFormat = 'srt';
+      else if (lines.some(l => lrcRegex.test(l))) effectiveFormat = 'lrc';
+      else effectiveFormat = 'plain';
     }
     this.detectedFormat = effectiveFormat;
 
@@ -215,7 +230,6 @@ class LyricsAnalyzer {
         text: item.text
       }));
     } else {
-      // [순수 글 모두 수용 모드]: 숫자나 타임코드가 있더라도 필터링하지 않고 입력된 모든 줄을 순수 글로 수용하여 균등 배분
       const dur = totalDuration > 0 ? totalDuration : lines.length * 4;
       const interval = dur / lines.length;
       rawEntries = lines.map((text, idx) => ({
@@ -254,6 +268,7 @@ class LyricsAnalyzer {
     return chars.map((char, i) => ({
       char,
       index: i,
+      decomposed: this.decomposeHangulChar(char),
       start: Number((offsetStart + i * step).toFixed(3)),
       end: Number((offsetStart + (i + 1) * step).toFixed(3))
     }));
@@ -262,7 +277,6 @@ class LyricsAnalyzer {
   getSceneAtTime(currentTime) {
     if (!this.scenes.length) return null;
 
-    // SRT의 경우 자막과 자막 사이에 공백(대사 없는 구간)이 있을 수 있음
     let active = null;
     for (let i = 0; i < this.scenes.length; i++) {
       const sc = this.scenes[i];
@@ -272,7 +286,6 @@ class LyricsAnalyzer {
       }
     }
 
-    // 대사 공백 구간이라면 직전 또는 첫 장면의 조형은 유지하되 자막 텍스트만 비움
     if (!active) {
       let fallbackScene = this.scenes[0];
       for (let i = 0; i < this.scenes.length; i++) {
@@ -283,8 +296,8 @@ class LyricsAnalyzer {
       return {
         scene: fallbackScene,
         isSilentGap: true,
-        activeCharIndex: -1,
-        activeCharObj: null
+        activeCharIndex: 0,
+        activeCharObj: fallbackScene.charTimings[0] || null
       };
     }
 

@@ -5,7 +5,7 @@ window.MandalaApp = window.MandalaApp || {};
 
 class MandalaShapeConfig {
   constructor() {
-    this.storageKey = 'mandala_studio_v4_fhd_preset';
+    this.storageKey = 'mandala_studio_v5_fhd_preset';
     this.resetToDefaults();
     this.loadFromLocalStorage();
   }
@@ -13,31 +13,41 @@ class MandalaShapeConfig {
   resetToDefaults() {
     this.aspectRatio = '16:9';
 
+    // Shape & 패턴 + 감마/대비 세선화 필터
     this.shapeSelection = 'auto';
-    this.shapeWeight = 0.85;
+    this.shapeWeight = 0.68;
     this.shapeScale = 1.0;
-    this.shapeBlendMode = 'source-over';
+    this.shapeBlendMode = 'screen';
+    this.shapeGamma = 1.45;     // 1.0보다 높이면 중간회색/굵은 경계선이 가늘어짐
+    this.shapeContrast = 1.15;
 
     this.patternSelection = 'auto';
     this.patternTileMode = 'auto';
-    this.patternOpacity = 0.32;
+    this.patternOpacity = 0.24;
     this.patternScale = 1.0;
+    this.patternGamma = 1.60;
 
-    this.jamoArtStyle = 'arch_monoline';
+    // 아티스트 자모 동기화 · 변형 · 그림자 · 자체 회전
+    this.jamoSyncTarget = 'active_char_first'; // 'active_char_first' | 'sentence_exact' | 'consonants_only'
+    this.jamoArtStyle = 'seal_abstract';
+    this.jamoDeformAmount = 0.55;
+    this.jamoShadowBlur = 14;
     this.jamoWeight = 0.65;
-    this.jamoScale = 1.0;
-    this.jamoStrokeWidth = 1.8;
-    this.jamoDoubleOffset = 4;
+    this.jamoScale = 1.05;
+    this.jamoStrokeWidth = 1.6;
+    this.jamoDoubleOffset = 5;
 
     this.jamoLayout = 'golden_spiral';
-    this.jamoRotationMode = 'upright_art';
+    this.jamoRotationMode = 'organic_tilt';
+    this.jamoSelfSpinSpeed = 0.85; // 각 자모의 자체 회전 속도 (rad/s)
     this.jamoJitter = 0.35;
     this.jamoInnerHollow = 0.28;
     this.jamoCount = 10;
     this.jamoRandomSeed = 17;
 
-    this.skeletonStyle = 'lotus_petal';
-    this.skeletonOpacity = 0.45;
+    // 보조 기하학 골격 & 여백
+    this.skeletonStyle = 'concentric_rings';
+    this.skeletonOpacity = 0.28;
     this.symmetry = 12;
     this.layers = 4;
     this.petalCurvature = 0.60;
@@ -45,11 +55,13 @@ class MandalaShapeConfig {
     this.safeMarginRatio = 0.24;
     this.showSafeZoneGuide = true;
 
+    // 전개 모드
     this.flowModePolicy = 'auto';
     this.flowSpeed = 1.0;
     this.spawnInterval = 0.65;
     this.spiralTwist = 0.35;
 
+    // 예술 채색
     this.colorThemePreset = 'auto';
     this.gradientGraph = {
       type: 'radial',
@@ -74,6 +86,7 @@ class MandalaShapeConfig {
     this.audioColorShift = 0.15;
     this.autoSubtitleContrast = true;
 
+    // 자막 연출 ('none' 옵션 포함)
     this.showSubtitle = true;
     this.subtitleMode = 'single_char_cut';
     this.subtitleSize = 48;

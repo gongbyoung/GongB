@@ -107,6 +107,14 @@ document.addEventListener('DOMContentLoaded', async () => {
       document.getElementById('hudMid').textContent = `${Math.round(audioMetrics.mid * 100)}%`;
       document.getElementById('hudTreble').textContent = `${Math.round(audioMetrics.treble * 100)}%`;
 
+      if (lyricData && lyricData.activeCharObj && lyricData.activeCharObj.decomposed) {
+        const d = lyricData.activeCharObj.decomposed;
+        const charInfoEl = document.getElementById('previewActiveCharJamo');
+        if (charInfoEl) {
+          charInfoEl.textContent = d.isHangul ? `"${d.char}" → [${d.jamoList.join(', ')}]` : `"${d.char}"`;
+        }
+      }
+
       if (plan && lyricData && lyricData.scene) {
         const sc = lyricData.scene;
         document.getElementById('hudFlowMode').textContent = modeLabels[plan.effectiveMode] || plan.effectiveMode;
@@ -116,8 +124,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           lastSceneId = sc.sceneId;
           document.getElementById('previewTimeSpan').textContent = `${formatTime(sc.startTime)} ~ ${formatTime(sc.endTime)}`;
           document.getElementById('previewCurrentLyric').textContent = sc.lyricText;
-          document.getElementById('previewConsonants').textContent = `${sc.jamoProfile.dominantConsonants.join(', ')}`;
-          document.getElementById('previewVowels').textContent = `${sc.jamoProfile.dominantVowels.join(', ')}`;
+          document.getElementById('previewConsonants').textContent = `${(sc.jamoProfile.orderedConsonants || []).join(', ')}`;
           document.getElementById('previewMatchedAsset').textContent =
             `${plan.selectedShape ? plan.selectedShape.name : '-'} + ${plan.selectedPattern ? plan.selectedPattern.name : '없음'}`;
           document.getElementById('sceneOverrideChk').checked = Boolean(sc.manualOverride && sc.manualOverride.flowMode);
@@ -255,7 +262,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('exportJsonBtn').addEventListener('click', () => {
     const pkg = promptBuilder.exportProjectPackage(
       {
-        version: '4.0',
+        version: '5.0',
         resolution: shapeConfig.getCanvasDimensions(),
         title: document.getElementById('trackTitle').textContent,
         aspectRatio: shapeConfig.aspectRatio,
@@ -347,24 +354,30 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
 
-  document.getElementById('imgFolderUpload').addEventListener('change', async (e) => {
-    if (!e.target.files || !e.target.files.length) return;
-    const { addedShapes, addedPatterns } = await planner.importFolderFiles(e.target.files);
-    refreshAssetDropdowns();
-    lastSceneId = '';
-    alert(`폴더 스캔 완료!\n추가된 Shape: ${addedShapes}개\n추가된 패턴: ${addedPatterns}개`);
-  });
+  const folderUploadEl = document.getElementById('imgFolderUpload');
+  if (folderUploadEl && typeof planner.importFolderFiles === 'function') {
+    folderUploadEl.addEventListener('change', async (e) => {
+      if (!e.target.files || !e.target.files.length) return;
+      const { addedShapes, addedPatterns } = await planner.importFolderFiles(e.target.files);
+      refreshAssetDropdowns();
+      lastSceneId = '';
+      alert(`폴더 스캔 완료!\n추가된 Shape: ${addedShapes}개\n추가된 패턴: ${addedPatterns}개`);
+    });
+  }
 
-  document.getElementById('downloadManifestBtn').addEventListener('click', () => {
-    const manifestObj = planner.exportManifestJson();
-    const blob = new Blob([JSON.stringify(manifestObj, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'shape_manifest.json';
-    a.click();
-    URL.revokeObjectURL(url);
-  });
+  const manifestBtnEl = document.getElementById('downloadManifestBtn');
+  if (manifestBtnEl && typeof planner.exportManifestJson === 'function') {
+    manifestBtnEl.addEventListener('click', () => {
+      const manifestObj = planner.exportManifestJson();
+      const blob = new Blob([JSON.stringify(manifestObj, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'shape_manifest.json';
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+  }
 
   document.querySelectorAll('#lyricsInputModeGroup .seg-btn').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -393,7 +406,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
   document.getElementById('safeMarginZoneSelect').addEventListener('change', e => shapeConfig.safeMarginZone = e.target.value);
 
+  // --- 스튜디오: 자모 동기화 · 예술 변형 · 그림자 · 자체 회전 ---
+  document.getElementById('jamoSyncTargetSelect').addEventListener('change', e => shapeConfig.jamoSyncTarget = e.target.value);
   document.getElementById('jamoArtStyleSelect').addEventListener('change', e => shapeConfig.jamoArtStyle = e.target.value);
+  document.getElementById('jamoDeformRange').addEventListener('input', e => {
+    shapeConfig.jamoDeformAmount = parseInt(e.target.value, 10) / 100;
+    document.getElementById('jamoDeformVal').textContent = e.target.value;
+  });
+  document.getElementById('jamoShadowBlurRange').addEventListener('input', e => {
+    shapeConfig.jamoShadowBlur = parseInt(e.target.value, 10);
+    document.getElementById('jamoShadowBlurVal').textContent = e.target.value;
+  });
   document.getElementById('jamoWeightRange').addEventListener('input', e => {
     shapeConfig.jamoWeight = parseInt(e.target.value, 10) / 100;
     document.getElementById('jamoWeightVal').textContent = e.target.value;
@@ -412,6 +435,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   document.getElementById('jamoLayoutSelect').addEventListener('change', e => shapeConfig.jamoLayout = e.target.value);
+  document.getElementById('jamoSelfSpinRange').addEventListener('input', e => {
+    shapeConfig.jamoSelfSpinSpeed = parseFloat(e.target.value);
+    document.getElementById('jamoSelfSpinVal').textContent = e.target.value;
+  });
   document.getElementById('jamoRotationModeSelect').addEventListener('change', e => shapeConfig.jamoRotationMode = e.target.value);
   document.getElementById('jamoJitterRange').addEventListener('input', e => {
     shapeConfig.jamoJitter = parseInt(e.target.value, 10) / 100;
@@ -448,22 +475,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   });
 
-  document.getElementById('customPatternUpload').addEventListener('change', e => {
-    const files = Array.from(e.target.files || []);
-    if (!files.length) return;
-    files.forEach(file => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const item = planner.addCustomAsset('pattern', file.name, reader.result);
-        refreshAssetDropdowns();
-        patternSelect.value = item.id;
-        shapeConfig.patternSelection = item.id;
-        lastSceneId = '';
-      };
-      reader.readAsDataURL(file);
-    });
-  });
-
   document.getElementById('shapeBlendModeSelect').addEventListener('change', e => shapeConfig.shapeBlendMode = e.target.value);
   document.getElementById('shapeWeightRange').addEventListener('input', e => {
     shapeConfig.shapeWeight = parseInt(e.target.value, 10) / 100;
@@ -473,11 +484,23 @@ document.addEventListener('DOMContentLoaded', async () => {
     shapeConfig.shapeScale = parseFloat(e.target.value);
     document.getElementById('shapeScaleVal').textContent = e.target.value;
   });
+  document.getElementById('shapeGammaRange').addEventListener('input', e => {
+    shapeConfig.shapeGamma = parseFloat(e.target.value);
+    document.getElementById('shapeGammaVal').textContent = e.target.value;
+  });
+  document.getElementById('shapeContrastRange').addEventListener('input', e => {
+    shapeConfig.shapeContrast = parseInt(e.target.value, 10) / 100;
+    document.getElementById('shapeContrastVal').textContent = e.target.value;
+  });
 
   document.getElementById('patternTileModeSelect').addEventListener('change', e => shapeConfig.patternTileMode = e.target.value);
   document.getElementById('patternOpacityRange').addEventListener('input', e => {
     shapeConfig.patternOpacity = parseInt(e.target.value, 10) / 100;
     document.getElementById('patternOpacityVal').textContent = e.target.value;
+  });
+  document.getElementById('patternGammaRange').addEventListener('input', e => {
+    shapeConfig.patternGamma = parseFloat(e.target.value);
+    document.getElementById('patternGammaVal').textContent = e.target.value;
   });
   document.getElementById('patternScaleRange').addEventListener('input', e => {
     shapeConfig.patternScale = parseFloat(e.target.value);
