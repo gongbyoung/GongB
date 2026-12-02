@@ -349,7 +349,7 @@ class MandalaGenerator {
     ctx.globalAlpha *= shapeConfig.jamoWeight;
 
     const mainColor = paletteColors[3] || '#f8fafc';
-    const accentColor = paletteColors[2] || '#c86d51';
+    const accentHex = paletteColors[2] || '#c86d51';
     const count = shapeConfig.jamoCount;
     const innerR = radius * shapeConfig.jamoInnerHollow;
     const outerR = radius * 1.15;
