@@ -31,24 +31,35 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   const refreshAssetDropdowns = () => {
     const curShape = shapeSelect.value;
-    shapeSelect.innerHTML = '<option value="auto">✨ 가사·자모 자동 매칭</option>';
+    shapeSelect.innerHTML = '<option value="auto">✨ 가사·파일명 키워드 자동 매칭</option>';
     (planner.manifest.shapes || []).forEach(s => {
       const opt = document.createElement('option');
       opt.value = s.id;
-      opt.textContent = s.name;
+      const tagStr = (s.moodTags && s.moodTags.length) ? ` [${s.moodTags.slice(0, 3).join(',')}]` : '';
+      opt.textContent = `${s.name}${tagStr}`;
       shapeSelect.appendChild(opt);
     });
-    if (curShape) shapeSelect.value = curShape;
+    if (curShape && Array.from(shapeSelect.options).some(o => o.value === curShape)) {
+      shapeSelect.value = curShape;
+    }
 
     const curPat = patternSelect.value;
     patternSelect.innerHTML = '<option value="auto">✨ 자동 패턴 매칭</option><option value="none">패턴 없음</option>';
     (planner.manifest.patterns || []).forEach(p => {
       const opt = document.createElement('option');
       opt.value = p.id;
-      opt.textContent = p.name;
+      const tagStr = (p.moodTags && p.moodTags.length) ? ` [${p.moodTags.slice(0, 3).join(',')}]` : '';
+      opt.textContent = `${p.name}${tagStr}`;
       patternSelect.appendChild(opt);
     });
-    if (curPat) patternSelect.value = curPat;
+    if (curPat && Array.from(patternSelect.options).some(o => o.value === curPat)) {
+      patternSelect.value = curPat;
+    }
+
+    const badge = document.getElementById('studioAssetCountBadge');
+    if (badge) {
+      badge.textContent = `등록된 에셋: Shape ${planner.manifest.shapes.length}개 / 패턴 ${planner.manifest.patterns.length}개`;
+    }
   };
   refreshAssetDropdowns();
 
@@ -131,7 +142,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
 
-  // 기본 샘플 SRT 자막 로드
   const sampleSrt = `1
 00:00:00,500 --> 00:00:05,500
 고요한 달빛 아래 수묵처럼 번지는 밤
@@ -177,13 +187,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   updateGradientBar();
   playerRecorder.startRenderLoop();
 
-  // --- 상단 컨트롤 바 ---
   document.getElementById('audioFileInput').addEventListener('change', async (e) => {
     const file = e.target.files[0];
     if (!file) return;
     document.getElementById('synthPresetSelect').value = 'none';
     document.getElementById('trackTitle').textContent = '오디오 분석 중...';
-    const dur = await audioAnalyzer.loadAudioFile(file);
+    await audioAnalyzer.loadAudioFile(file);
     document.getElementById('trackTitle').textContent = file.name;
     document.getElementById('playPauseBtn').textContent = '▶';
     parseAndRefreshLyrics();
@@ -227,7 +236,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     audioAnalyzer.seek(parseFloat(e.target.value));
   });
 
-  // FHD 16:9 / 9:16 고정 해상도 전환
   document.querySelectorAll('#aspectRatioGroup .seg-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('#aspectRatioGroup .seg-btn').forEach(b => b.classList.remove('active'));
@@ -244,11 +252,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (audioAnalyzer.isPlaying) document.getElementById('playPauseBtn').textContent = '❚❚';
   });
 
-  // JSON 저장 / 불러오기
   document.getElementById('exportJsonBtn').addEventListener('click', () => {
     const pkg = promptBuilder.exportProjectPackage(
       {
-        version: '3.0',
+        version: '4.0',
         resolution: shapeConfig.getCanvasDimensions(),
         title: document.getElementById('trackTitle').textContent,
         aspectRatio: shapeConfig.aspectRatio,
@@ -296,7 +303,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
 
-  // --- 좌측 사이드바 탭 전환 & 2번 전체화면 스튜디오 전환 ---
   const studioPanel = document.getElementById('tab-shape-pattern');
   let lastNormalTabId = 'tab-lyrics';
 
@@ -341,7 +347,25 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
 
-  // --- 탭 1: 가사 / SRT / 순수 글 파서 ---
+  document.getElementById('imgFolderUpload').addEventListener('change', async (e) => {
+    if (!e.target.files || !e.target.files.length) return;
+    const { addedShapes, addedPatterns } = await planner.importFolderFiles(e.target.files);
+    refreshAssetDropdowns();
+    lastSceneId = '';
+    alert(`폴더 스캔 완료!\n추가된 Shape: ${addedShapes}개\n추가된 패턴: ${addedPatterns}개`);
+  });
+
+  document.getElementById('downloadManifestBtn').addEventListener('click', () => {
+    const manifestObj = planner.exportManifestJson();
+    const blob = new Blob([JSON.stringify(manifestObj, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'shape_manifest.json';
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
   document.querySelectorAll('#lyricsInputModeGroup .seg-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('#lyricsInputModeGroup .seg-btn').forEach(b => b.classList.remove('active'));
@@ -369,7 +393,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
   document.getElementById('safeMarginZoneSelect').addEventListener('change', e => shapeConfig.safeMarginZone = e.target.value);
 
-  // --- 탭 2 (전체 화면 스튜디오): 아티스트 자모 & Shape·패턴 상세 제어 ---
   document.getElementById('jamoArtStyleSelect').addEventListener('change', e => shapeConfig.jamoArtStyle = e.target.value);
   document.getElementById('jamoWeightRange').addEventListener('input', e => {
     shapeConfig.jamoWeight = parseInt(e.target.value, 10) / 100;
@@ -410,37 +433,48 @@ document.addEventListener('DOMContentLoaded', async () => {
   patternSelect.addEventListener('change', e => { shapeConfig.patternSelection = e.target.value; lastSceneId = ''; });
 
   document.getElementById('customShapeUpload').addEventListener('change', e => {
-    const file = e.target.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const item = planner.addCustomAsset('shape', file.name, reader.result);
-      refreshAssetDropdowns();
-      shapeSelect.value = item.id;
-      shapeConfig.shapeSelection = item.id;
-      lastSceneId = '';
-    };
-    reader.readAsDataURL(file);
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    files.forEach(file => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const item = planner.addCustomAsset('shape', file.name, reader.result);
+        refreshAssetDropdowns();
+        shapeSelect.value = item.id;
+        shapeConfig.shapeSelection = item.id;
+        lastSceneId = '';
+      };
+      reader.readAsDataURL(file);
+    });
   });
 
   document.getElementById('customPatternUpload').addEventListener('change', e => {
-    const file = e.target.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const item = planner.addCustomAsset('pattern', file.name, reader.result);
-      refreshAssetDropdowns();
-      patternSelect.value = item.id;
-      shapeConfig.patternSelection = item.id;
-      lastSceneId = '';
-    };
-    reader.readAsDataURL(file);
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    files.forEach(file => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const item = planner.addCustomAsset('pattern', file.name, reader.result);
+        refreshAssetDropdowns();
+        patternSelect.value = item.id;
+        shapeConfig.patternSelection = item.id;
+        lastSceneId = '';
+      };
+      reader.readAsDataURL(file);
+    });
   });
 
+  document.getElementById('shapeBlendModeSelect').addEventListener('change', e => shapeConfig.shapeBlendMode = e.target.value);
   document.getElementById('shapeWeightRange').addEventListener('input', e => {
     shapeConfig.shapeWeight = parseInt(e.target.value, 10) / 100;
     document.getElementById('shapeWeightVal').textContent = e.target.value;
   });
+  document.getElementById('shapeScaleRange').addEventListener('input', e => {
+    shapeConfig.shapeScale = parseFloat(e.target.value);
+    document.getElementById('shapeScaleVal').textContent = e.target.value;
+  });
+
+  document.getElementById('patternTileModeSelect').addEventListener('change', e => shapeConfig.patternTileMode = e.target.value);
   document.getElementById('patternOpacityRange').addEventListener('input', e => {
     shapeConfig.patternOpacity = parseInt(e.target.value, 10) / 100;
     document.getElementById('patternOpacityVal').textContent = e.target.value;
@@ -448,6 +482,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('patternScaleRange').addEventListener('input', e => {
     shapeConfig.patternScale = parseFloat(e.target.value);
     document.getElementById('patternScaleVal').textContent = e.target.value;
+  });
+
+  document.getElementById('skeletonStyleSelect').addEventListener('change', e => shapeConfig.skeletonStyle = e.target.value);
+  document.getElementById('skeletonOpacityRange').addEventListener('input', e => {
+    shapeConfig.skeletonOpacity = parseInt(e.target.value, 10) / 100;
+    document.getElementById('skeletonOpacityVal').textContent = e.target.value;
   });
 
   document.getElementById('symmetryRange').addEventListener('input', e => {
@@ -468,7 +508,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
   document.getElementById('showSafeZoneGuideChk').addEventListener('change', e => shapeConfig.showSafeZoneGuide = e.target.checked);
 
-  // --- 탭 3: 전개 모드 ---
   document.querySelectorAll('#flowModePolicyGroup .seg-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('#flowModePolicyGroup .seg-btn').forEach(b => b.classList.remove('active'));
@@ -505,7 +544,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('spiralTwistVal').textContent = e.target.value;
   });
 
-  // --- 탭 4: 예술 채색 ---
   document.getElementById('colorThemePresetSelect').addEventListener('change', e => {
     const val = e.target.value;
     shapeConfig.colorThemePreset = val;
@@ -566,7 +604,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
   document.getElementById('autoSubtitleContrastChk').addEventListener('change', e => shapeConfig.autoSubtitleContrast = e.target.checked);
 
-  // --- 탭 5: 음악 동조 ---
   document.getElementById('bassGainRange').addEventListener('input', e => {
     musicMapper.syncConfig.bassGain = parseFloat(e.target.value);
     document.getElementById('bassGainVal').textContent = e.target.value;
@@ -598,7 +635,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('beatSpawnLayerChk').addEventListener('change', e => musicMapper.syncConfig.beatSpawnLayer = e.target.checked);
   document.getElementById('beatCharPulseChk').addEventListener('change', e => musicMapper.syncConfig.beatCharPulse = e.target.checked);
 
-  // --- 탭 6: Z-Image Turbo 프롬프트 & 출력 ---
   document.getElementById('styleLockPositiveInput').addEventListener('input', e => { promptBuilder.positiveLock = e.target.value; lastSceneId = ''; });
   document.getElementById('styleLockNegativeInput').addEventListener('input', e => { promptBuilder.negativeLock = e.target.value; lastSceneId = ''; });
   document.getElementById('seedBaseInput').addEventListener('input', e => { promptBuilder.seedBase = parseInt(e.target.value, 10) || 482910; lastSceneId = ''; });

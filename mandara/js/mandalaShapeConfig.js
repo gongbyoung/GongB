@@ -1,56 +1,55 @@
 /**
  * [모듈 5] js/mandalaShapeConfig.js
- * 역할: FHD 고정 해상도(1920x1080 / 1080x1920), 아티스트 자모 벡터 스타일 및
- *       공간 배치 파라미터, 그라디언트/노이즈/여백 설정을 관리합니다.
  */
 window.MandalaApp = window.MandalaApp || {};
 
 class MandalaShapeConfig {
   constructor() {
-    this.storageKey = 'mandala_studio_v3_fhd_preset';
+    this.storageKey = 'mandala_studio_v4_fhd_preset';
     this.resetToDefaults();
     this.loadFromLocalStorage();
   }
 
   resetToDefaults() {
-    this.aspectRatio = '16:9'; // '16:9' (1920x1080) | '9:16' (1080x1920)
+    this.aspectRatio = '16:9';
 
-    // 1. Shape & 패턴
     this.shapeSelection = 'auto';
-    this.shapeWeight = 0.65;
+    this.shapeWeight = 0.85;
+    this.shapeScale = 1.0;
+    this.shapeBlendMode = 'source-over';
+
     this.patternSelection = 'auto';
-    this.patternOpacity = 0.28;
+    this.patternTileMode = 'auto';
+    this.patternOpacity = 0.32;
     this.patternScale = 1.0;
 
-    // 2. 아티스트 자음·모음 벡터 조형 & 공간 배치 (중심 탈피)
-    this.jamoArtStyle = 'arch_monoline'; // 'arch_monoline' | 'hanok_lattice' | 'calligraphy_taper' | 'constellation_node' | 'deconstructed_shard'
+    this.jamoArtStyle = 'arch_monoline';
     this.jamoWeight = 0.65;
     this.jamoScale = 1.0;
     this.jamoStrokeWidth = 1.8;
     this.jamoDoubleOffset = 4;
 
-    this.jamoLayout = 'golden_spiral'; // 'golden_spiral' | 'asymmetric_drift' | 'orbit_constellation' | 'axis_split' | 'radial_ring'
-    this.jamoRotationMode = 'upright_art'; // 'upright_art' | 'tangential' | 'organic_tilt' | 'counter_spin'
+    this.jamoLayout = 'golden_spiral';
+    this.jamoRotationMode = 'upright_art';
     this.jamoJitter = 0.35;
     this.jamoInnerHollow = 0.28;
     this.jamoCount = 10;
     this.jamoRandomSeed = 17;
 
-    // 3. 기하학 골격 & 여백
+    this.skeletonStyle = 'lotus_petal';
+    this.skeletonOpacity = 0.45;
     this.symmetry = 12;
-    this.layers = 5;
+    this.layers = 4;
     this.petalCurvature = 0.60;
     this.safeMarginZone = 'bottom';
     this.safeMarginRatio = 0.24;
     this.showSafeZoneGuide = true;
 
-    // 4. 전개 모드
     this.flowModePolicy = 'auto';
     this.flowSpeed = 1.0;
     this.spawnInterval = 0.65;
     this.spiralTwist = 0.35;
 
-    // 5. 예술 채색
     this.colorThemePreset = 'auto';
     this.gradientGraph = {
       type: 'radial',
@@ -75,7 +74,6 @@ class MandalaShapeConfig {
     this.audioColorShift = 0.15;
     this.autoSubtitleContrast = true;
 
-    // 6. 자막 연출 (FHD 기준 스케일)
     this.showSubtitle = true;
     this.subtitleMode = 'single_char_cut';
     this.subtitleSize = 48;
@@ -98,7 +96,6 @@ class MandalaShapeConfig {
     }
   }
 
-  // FHD 고정 해상도 반환
   getCanvasDimensions() {
     return this.aspectRatio === '9:16'
       ? { width: 1080, height: 1920 }

@@ -1,7 +1,5 @@
 /**
  * [모듈 7] js/mandalaGenerator.js
- * 역할: FHD 메인 캔버스와 2번 탭 전용 전체 화면 조형·자모 스튜디오 캔버스 모두에
- *       그라디언트 채색 + 노이즈 + Shape·패턴 + 아티스트 벡터 자모 공간 배치를 렌더링합니다.
  */
 window.MandalaApp = window.MandalaApp || {};
 
@@ -97,27 +95,21 @@ class MandalaGenerator {
     const minDim = Math.min(width, usableHeight);
     const baseMaxRadius = minDim * 0.42 * mappedParams.radiusScale;
 
-    // 1. 그라디언트 채색 배경
     this._renderGradientBackground(ctx, width, height, cx, cy, baseMaxRadius, shapeConfig, mappedParams, isStudioPreview);
 
-    // 2. 패턴 레이어
     if (plan && plan.selectedPattern && shapeConfig.patternOpacity > 0.01) {
       this._renderPatternLayer(ctx, width, height, cx, cy, plan.selectedPattern, planner, shapeConfig, mappedParams);
     }
 
-    // 3. 전개 모드 실행 (스튜디오 미리보기에서는 단일 완성형으로 선명하게 표시)
     const flowMode = isStudioPreview ? 'single' : (plan ? plan.effectiveMode : 'single');
     this._updateAndRenderFlowMode(ctx, cx, cy, baseMaxRadius, flowMode, shapeConfig, mappedParams, plan, planner, musicMapper, dt, isStudioPreview);
 
-    // 4. 다중 노이즈 질감 합성
     this._renderNoiseLayers(ctx, width, height, shapeConfig);
 
-    // 5. 스튜디오 모드일 경우 안전 여백 가이드선 표시
     if (isStudioPreview && shapeConfig.showSafeZoneGuide) {
       this._renderSafeZoneGuide(ctx, width, height, shapeConfig);
     }
 
-    // 6. 메인 영상 모드에서만 한 글자 단위 자막 렌더링 (대사 공백 구간이 아닐 때)
     if (!isStudioPreview && shapeConfig.showSubtitle && lyricData && lyricData.scene && !lyricData.isSilentGap) {
       this._renderCharacterSubtitles(ctx, width, height, lyricData, shapeConfig, mappedParams);
     }
@@ -177,11 +169,15 @@ class MandalaGenerator {
     const img = planner.loadedImages.get(patternAsset.id);
     if (!img) return;
 
+    const tileMode = shapeConfig.patternTileMode === 'auto'
+      ? (patternAsset.tileMode || 'repeat')
+      : shapeConfig.patternTileMode;
+
     ctx.save();
     ctx.globalAlpha = shapeConfig.patternOpacity * (0.75 + mappedParams.filigreeIntensity * 0.25);
     ctx.globalCompositeOperation = 'overlay';
 
-    if (patternAsset.tileMode === 'radial') {
+    if (tileMode === 'radial') {
       ctx.translate(cx, cy);
       ctx.rotate(mappedParams.rotationAngle * 0.35);
       const count = shapeConfig.symmetry;
@@ -266,35 +262,49 @@ class MandalaGenerator {
     ctx.translate(cx, cy);
     ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
 
-    // A. img/ Shape 레퍼런스 렌더링
     if (plan && plan.selectedShape && shapeConfig.shapeWeight > 0.02) {
       const shapeImg = planner.loadedImages.get(plan.selectedShape.id);
       if (shapeImg) {
         ctx.save();
         ctx.rotate(rotation * 0.5);
+        ctx.globalCompositeOperation = shapeConfig.shapeBlendMode || 'source-over';
         ctx.globalAlpha *= shapeConfig.shapeWeight;
-        const size = radius * 2.15;
+        const size = radius * 2.15 * (shapeConfig.shapeScale || 1.0);
         ctx.drawImage(shapeImg, -size / 2, -size / 2, size, size);
         ctx.restore();
       }
     }
 
-    // B. 다층 기하학 만다라 꽃잎 골격
-    const sym = shapeConfig.symmetry;
-    const layers = shapeConfig.layers;
-    for (let l = layers; l >= 1; l--) {
-      const ratio = l / layers;
-      const r = radius * (0.28 + ratio * 0.72);
-      const dir = l % 2 === 0 ? 1 : -1;
-      const colorHex = paletteColors[(l) % paletteColors.length] || '#e2e8f0';
+    if (shapeConfig.skeletonStyle !== 'none' && shapeConfig.skeletonOpacity > 0.01) {
+      const sym = shapeConfig.symmetry;
+      const layers = shapeConfig.layers;
 
       ctx.save();
-      ctx.rotate(rotation * dir * (1 + (layers - l) * 0.08));
-      this._drawGeometricPetals(ctx, sym, r, r * 0.36, shapeConfig.petalCurvature * mappedParams.petalBloom, colorHex, mappedParams.filigreeIntensity);
+      ctx.globalAlpha *= shapeConfig.skeletonOpacity;
+
+      for (let l = layers; l >= 1; l--) {
+        const ratio = l / layers;
+        const r = radius * (0.28 + ratio * 0.72);
+        const dir = l % 2 === 0 ? 1 : -1;
+        const colorHex = paletteColors[(l) % paletteColors.length] || '#e2e8f0';
+
+        ctx.save();
+        ctx.rotate(rotation * dir * (1 + (layers - l) * 0.08));
+        this._drawSkeletonLayer(
+          ctx,
+          shapeConfig.skeletonStyle,
+          sym,
+          r,
+          r * 0.36,
+          shapeConfig.petalCurvature * mappedParams.petalBloom,
+          colorHex,
+          mappedParams.filigreeIntensity
+        );
+        ctx.restore();
+      }
       ctx.restore();
     }
 
-    // C. 아티스트 자음·모음 벡터 조형 (중심 정직함 탈피 배치)
     if (plan && plan.jamoProfile && shapeConfig.jamoWeight > 0.02) {
       this._drawArtisticJamoField(ctx, radius, rotation, plan.jamoProfile, shapeConfig, paletteColors);
     }
@@ -302,8 +312,54 @@ class MandalaGenerator {
     ctx.restore();
   }
 
-  _drawGeometricPetals(ctx, symmetry, radius, innerRadius, curve, colorHex, filigree) {
+  _drawSkeletonLayer(ctx, skeletonStyle, symmetry, radius, innerRadius, curve, colorHex, filigree) {
     const step = (Math.PI * 2) / symmetry;
+
+    if (skeletonStyle === 'concentric_rings') {
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, 0, Math.PI * 2);
+      ctx.strokeStyle = this._withAlpha(colorHex, 0.75);
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.setLineDash([6, 8]);
+      ctx.arc(0, 0, radius * 0.85, 0, Math.PI * 2);
+      ctx.strokeStyle = this._withAlpha(colorHex, 0.4);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      return;
+    }
+
+    if (skeletonStyle === 'arch_polygon') {
+      ctx.beginPath();
+      for (let i = 0; i <= symmetry; i++) {
+        const a = i * step;
+        const px = Math.cos(a) * radius;
+        const py = Math.sin(a) * radius;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.strokeStyle = this._withAlpha(colorHex, 0.78);
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      return;
+    }
+
+    if (skeletonStyle === 'radial_rays') {
+      for (let i = 0; i < symmetry; i++) {
+        const a = i * step;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * innerRadius * 0.6, Math.sin(a) * innerRadius * 0.6);
+        ctx.lineTo(Math.cos(a) * radius, Math.sin(a) * radius);
+        ctx.strokeStyle = this._withAlpha(colorHex, 0.65);
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+      return;
+    }
+
     const spread = step * 0.44 * curve;
     const ctrlR = innerRadius + (radius - innerRadius) * 0.56;
 
@@ -338,9 +394,6 @@ class MandalaGenerator {
     }
   }
 
-  /**
-   * 중심을 기준으로 정직하게 서 있는 기존 배치를 완전히 대체하는 아티스트 자모 공간 배치 엔진
-   */
   _drawArtisticJamoField(ctx, radius, rotation, jamoProfile, shapeConfig, paletteColors) {
     const tokens = [...(jamoProfile.dominantConsonants || []), ...(jamoProfile.dominantVowels || [])];
     if (!tokens.length) return;
@@ -349,13 +402,12 @@ class MandalaGenerator {
     ctx.globalAlpha *= shapeConfig.jamoWeight;
 
     const mainColor = paletteColors[3] || '#f8fafc';
-    const accentHex = paletteColors[2] || '#c86d51';
+    const accentColor = paletteColors[2] || '#c86d51';
     const count = shapeConfig.jamoCount;
     const innerR = radius * shapeConfig.jamoInnerHollow;
     const outerR = radius * 1.15;
-    const goldenAngle = 2.399963229728653; // 황금각 (137.508도)
+    const goldenAngle = 2.399963229728653;
 
-    // 의사 난수 생성기 (시드 기반 일관된 비대칭 분산)
     const seededRand = (idx) => {
       const x = Math.sin(shapeConfig.jamoRandomSeed * 97.13 + idx * 31.7) * 43758.5453;
       return x - Math.floor(x);
@@ -373,7 +425,6 @@ class MandalaGenerator {
       let sizeScale = 1.0;
 
       if (shapeConfig.jamoLayout === 'golden_spiral') {
-        // 1. 황금비 피보나치 나선 분산: 중심에서 바깥으로 자연스럽게 퍼지며 크기가 변주됨
         const theta = i * goldenAngle + rotation * 0.35;
         const dist = innerR + Math.sqrt(t) * (outerR - innerR);
         x = Math.cos(theta) * dist;
@@ -381,13 +432,11 @@ class MandalaGenerator {
         baseAngle = theta;
         sizeScale = 0.65 + (1 - t) * 0.65;
       } else if (shapeConfig.jamoLayout === 'asymmetric_drift') {
-        // 2. 비대칭 여백 부유: 대각선 흐름을 따라 여백에 시적으로 흩뿌려진 배치
         const flowAngle = -0.45 + (rNorm - 0.5) * 0.8;
         const spreadAlong = (t - 0.5) * outerR * 2.1;
         const perpOffset = (rNorm2 - 0.5) * outerR * 1.15;
         x = Math.cos(flowAngle) * spreadAlong - Math.sin(flowAngle) * perpOffset;
         y = Math.sin(flowAngle) * spreadAlong + Math.cos(flowAngle) * perpOffset;
-        // 중심 비움 반경 밀어내기
         const curDist = Math.hypot(x, y);
         if (curDist < innerR && curDist > 0.001) {
           x = (x / curDist) * innerR;
@@ -396,7 +445,6 @@ class MandalaGenerator {
         baseAngle = flowAngle;
         sizeScale = 0.7 + rNorm * 0.75;
       } else if (shapeConfig.jamoLayout === 'orbit_constellation') {
-        // 3. 다중 타원 궤도 & 위성 배치
         const orbitIdx = i % 3;
         const orbitR = innerR + ((orbitIdx + 1) / 3) * (outerR - innerR);
         const theta = (i / count) * Math.PI * 2 + orbitIdx * 1.1 + rotation * (orbitIdx % 2 === 0 ? 0.4 : -0.3);
@@ -405,7 +453,6 @@ class MandalaGenerator {
         baseAngle = theta;
         sizeScale = orbitIdx === 0 ? 1.15 : (orbitIdx === 1 ? 0.85 : 0.65);
       } else if (shapeConfig.jamoLayout === 'axis_split') {
-        // 4. 모음 축 분할 건축 레이아웃
         const side = i % 2 === 0 ? 1 : -1;
         if (jamoProfile.axisDirection === 'vertical_drop') {
           x = side * (innerR + rNorm * (outerR - innerR) * 0.7);
@@ -417,7 +464,6 @@ class MandalaGenerator {
         baseAngle = 0;
         sizeScale = 0.8 + rNorm2 * 0.5;
       } else {
-        // 5. 방사형 동심 링
         const theta = (i / count) * Math.PI * 2 + rotation * 0.4;
         const dist = innerR + (outerR - innerR) * 0.65;
         x = Math.cos(theta) * dist;
@@ -425,19 +471,17 @@ class MandalaGenerator {
         baseAngle = theta;
       }
 
-      // 비대칭 미세 흔들림(Organic Jitter) 적용
       const jitterMag = shapeConfig.jamoJitter * radius * 0.25;
       x += (rNorm - 0.5) * jitterMag;
       y += (rNorm2 - 0.5) * jitterMag;
 
-      // 회전 각도 결정 (정직하게 중심을 향하거나 똑바로 서는 대신 스타일별 선택)
       let drawAngle = 0;
       if (shapeConfig.jamoRotationMode === 'upright_art') {
-        drawAngle = 0; // 건축적 수직 고정
+        drawAngle = 0;
       } else if (shapeConfig.jamoRotationMode === 'tangential') {
         drawAngle = baseAngle + Math.PI / 2;
       } else if (shapeConfig.jamoRotationMode === 'organic_tilt') {
-        drawAngle = (rNorm - 0.5) * 0.85; // -25도 ~ +25도 자연스러운 기울기
+        drawAngle = (rNorm - 0.5) * 0.85;
       } else if (shapeConfig.jamoRotationMode === 'counter_spin') {
         drawAngle = -rotation * 0.8 + i * 0.35;
       }
@@ -452,7 +496,7 @@ class MandalaGenerator {
         strokeWidth: shapeConfig.jamoStrokeWidth,
         doubleOffset: shapeConfig.jamoDoubleOffset,
         colorHex: mainColor,
-        accentHex
+        accentHex: accentColor
       });
       ctx.restore();
     }
