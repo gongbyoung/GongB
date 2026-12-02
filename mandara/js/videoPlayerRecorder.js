@@ -1,8 +1,7 @@
 /**
- * [모듈 6] js/videoPlayerRecorder.js
- * 역할: 60FPS 애니메이션 루프 제어, 화면 비율(9:16 / 16:9) 리사이즈,
- *       그리고 HTML5 Canvas 스트림 + Web Audio 오디오 스트림을 결합하여
- *       브라우저에서 직접 MP4(또는 지원 코덱) 영상 파일로 인코딩·다운로드합니다.
+ * [모듈 8] js/videoPlayerRecorder.js
+ * 역할: 60FPS 애니메이션 루프 실행, 16:9 / 9:16 비율 전환,
+ *       그리고 HTML5 Canvas + Web Audio 오디오 스트림 합성 MP4 영상 다운로드를 수행합니다.
  */
 window.MandalaApp = window.MandalaApp || {};
 
@@ -11,6 +10,8 @@ class VideoPlayerRecorder {
     this.canvas = options.canvas;
     this.audioAnalyzer = options.audioAnalyzer;
     this.lyricsAnalyzer = options.lyricsAnalyzer;
+    this.planner = options.planner;
+    this.promptBuilder = options.promptBuilder;
     this.shapeConfig = options.shapeConfig;
     this.musicMapper = options.musicMapper;
     this.mandalaGenerator = options.mandalaGenerator;
@@ -20,12 +21,11 @@ class VideoPlayerRecorder {
     this.rafId = null;
     this.lastTimestamp = 0;
 
-    // 녹화 상태
     this.mediaRecorder = null;
     this.recordedChunks = [];
     this.isRecording = false;
     this.fps = 60;
-    this.videoBitsPerSecond = 10000000;
+    this.videoBitsPerSecond = 14000000;
   }
 
   startRenderLoop() {
@@ -37,20 +37,30 @@ class VideoPlayerRecorder {
       this.lastTimestamp = now;
 
       const currentTime = this.audioAnalyzer.getCurrentTime();
-      const audioMetrics = this.audioAnalyzer.getMetrics();
-      const lyricState = this.lyricsAnalyzer.getCurrentState(currentTime);
+      const audioMetrics = this.audioAnalyzer.getMetrics(this.musicMapper.syncConfig);
+      const lyricData = this.lyricsAnalyzer.getSceneAtTime(currentTime);
+      const activeScene = lyricData ? lyricData.scene : null;
 
-      // 모듈 3 -> 모듈 4 -> 모듈 5 파이프라인 실행
-      this.shapeConfig.updateFromMood(lyricState.mood, dt);
+      const plan = this.planner.planScene(activeScene, audioMetrics, this.shapeConfig);
+      this.shapeConfig.updateColorInterpolation(plan, dt);
       const mappedVisuals = this.musicMapper.mapAudioToVisuals(audioMetrics, dt);
-      this.mandalaGenerator.render(this.shapeConfig, mappedVisuals, lyricState, dt);
+
+      this.mandalaGenerator.render(
+        this.shapeConfig,
+        mappedVisuals,
+        lyricData,
+        plan,
+        this.planner,
+        this.musicMapper,
+        dt
+      );
 
       this.onFrameUpdate({
         currentTime,
         duration: this.audioAnalyzer.duration,
         audioMetrics,
-        lyricState,
-        currentSymmetry: Math.round(this.shapeConfig.currentSymmetry)
+        lyricData,
+        plan
       });
 
       this.rafId = requestAnimationFrame(loop);
@@ -66,9 +76,6 @@ class VideoPlayerRecorder {
     this.canvas.height = dims.height;
   }
 
-  /**
-   * 캔버스 비디오 트랙 + Web Audio 오디오 트랙을 합성하여 MP4/WebM 파일로 렌더링 저장
-   */
   startRecording(fromStart = true) {
     if (this.isRecording) {
       this.stopRecording();
@@ -82,13 +89,11 @@ class VideoPlayerRecorder {
 
     const canvasStream = this.canvas.captureStream(this.fps);
     const audioStream = this.audioAnalyzer.getAudioStream();
-
     const combinedStream = new MediaStream([
       ...canvasStream.getVideoTracks(),
       ...audioStream.getAudioTracks()
     ]);
 
-    // 브라우저가 지원하는 최적의 MP4 / H.264 / WebM MIME 타입 탐색
     const candidateTypes = [
       'video/mp4;codecs=avc1,mp4a.40.2',
       'video/mp4',
@@ -108,11 +113,8 @@ class VideoPlayerRecorder {
     if (selectedMime) recorderOptions.mimeType = selectedMime;
 
     this.mediaRecorder = new MediaRecorder(combinedStream, recorderOptions);
-
     this.mediaRecorder.ondataavailable = (e) => {
-      if (e.data && e.data.size > 0) {
-        this.recordedChunks.push(e.data);
-      }
+      if (e.data && e.data.size > 0) this.recordedChunks.push(e.data);
     };
 
     this.mediaRecorder.onstop = () => {
@@ -124,7 +126,7 @@ class VideoPlayerRecorder {
       a.style.display = 'none';
       a.href = url;
       const ratioTag = this.shapeConfig.aspectRatio === '9:16' ? 'shorts_9x16' : 'landscape_16x9';
-      a.download = `mandala_visualizer_${ratioTag}_${Date.now()}.mp4`;
+      a.download = `geom_mandala_mv_${ratioTag}_${Date.now()}.mp4`;
       document.body.appendChild(a);
       a.click();
 
@@ -140,7 +142,6 @@ class VideoPlayerRecorder {
     if (fromStart) {
       this.audioAnalyzer.seek(0);
       this.audioAnalyzer.play();
-      // 곡이 끝나면 자동으로 녹화 종료
       this.audioAnalyzer.onEndedCallback = () => {
         if (this.isRecording) this.stopRecording();
       };

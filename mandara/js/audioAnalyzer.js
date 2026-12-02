@@ -1,7 +1,7 @@
 /**
  * [모듈 1] js/audioAnalyzer.js
  * 역할: Web Audio API를 이용한 오디오 디코딩, 실시간 주파수(저음/중음/고음) 에너지 추출,
- *       비트 온셋(Beat Kick) 감지, 그리고 MP3 파일이 없을 때도 테스트 가능한 내장 신스 생성을 담당합니다.
+ *       비트 온셋(Beat Kick) 감지, 노래 분위기(잔잔/고조/여운) 판별 및 내장 신스를 제공합니다.
  */
 window.MandalaApp = window.MandalaApp || {};
 
@@ -21,13 +21,11 @@ class AudioAnalyzer {
 
     this.fftSize = 2048;
     this.freqData = null;
-    this.timeData = null;
 
-    // 비트 감지용 히스토리
     this.energyHistory = [];
     this.beatCooldown = 0;
+    this.prevOverall = 0;
 
-    // 내장 신스 타이머
     this.synthInterval = null;
     this.synthMode = 'none';
   }
@@ -44,7 +42,6 @@ class AudioAnalyzer {
       this.gainNode = this.audioCtx.createGain();
       this.gainNode.gain.value = 0.85;
 
-      // 영상 녹화용 오디오 스트림 출력 노드 연결
       this.mediaStreamDest = this.audioCtx.createMediaStreamDestination();
 
       this.gainNode.connect(this.analyser);
@@ -52,7 +49,6 @@ class AudioAnalyzer {
       this.analyser.connect(this.mediaStreamDest);
 
       this.freqData = new Uint8Array(this.analyser.frequencyBinCount);
-      this.timeData = new Uint8Array(this.analyser.fftSize);
     }
     if (this.audioCtx.state === 'suspended') {
       this.audioCtx.resume();
@@ -80,7 +76,7 @@ class AudioAnalyzer {
       return 0;
     }
     this.initContext();
-    this.duration = 30; // 30초 루프 데모
+    this.duration = 30;
     this.pauseOffset = 0;
     return this.duration;
   }
@@ -101,9 +97,7 @@ class AudioAnalyzer {
       this.sourceNode.onended = () => {
         if (this.isPlaying && this.getCurrentTime() >= this.duration - 0.05) {
           this.stop();
-          if (typeof this.onEndedCallback === 'function') {
-            this.onEndedCallback();
-          }
+          if (typeof this.onEndedCallback === 'function') this.onEndedCallback();
         }
       };
     } else if (this.synthMode !== 'none') {
@@ -133,9 +127,7 @@ class AudioAnalyzer {
       this.isPlaying = false;
     }
     this.pauseOffset = Math.max(0, Math.min(seconds, this.duration));
-    if (wasPlaying) {
-      this.play();
-    }
+    if (wasPlaying) this.play();
   }
 
   _cleanupSource() {
@@ -164,12 +156,12 @@ class AudioAnalyzer {
     return Math.min(elapsed, this.duration);
   }
 
-  /**
-   * 실시간 오디오 주파수 대역(저음/중음/고음) 및 비트 에너지 분석
-   */
-  getMetrics() {
+  getMetrics(syncConfig = {}) {
     if (!this.analyser || !this.isPlaying) {
-      return { bass: 0, mid: 0, treble: 0, overall: 0, isBeat: false, beatStrength: 0 };
+      return {
+        bass: 0, mid: 0, treble: 0, overall: 0, delta: 0,
+        isBeat: false, beatStrength: 0, moodVibe: 'calm'
+      };
     }
 
     this.analyser.getByteFrequencyData(this.freqData);
@@ -186,15 +178,21 @@ class AudioAnalyzer {
     for (let i = bassEnd + 1; i <= midEnd; i++) midSum += this.freqData[i];
     for (let i = midEnd + 1; i <= trebleEnd; i++) trebleSum += this.freqData[i];
 
-    const bass = bassSum / (bassEnd * 255);
-    const mid = midSum / ((midEnd - bassEnd) * 255);
-    const treble = trebleSum / ((trebleEnd - midEnd) * 255);
-    const overall = bass * 0.5 + mid * 0.35 + treble * 0.15;
+    const rawBass = bassSum / (bassEnd * 255);
+    const rawMid = midSum / ((midEnd - bassEnd) * 255);
+    const rawTreble = trebleSum / ((trebleEnd - midEnd) * 255);
 
-    // 동적 평균 에너지 대비 비트 스파이크 감지
-    const instantBass = bass * bass;
+    const bassThresh = syncConfig.bassThreshold ?? 0.2;
+    const bass = rawBass > bassThresh ? (rawBass - bassThresh) / (1 - bassThresh) : 0;
+    const mid = rawMid;
+    const treble = rawTreble;
+    const overall = bass * 0.45 + mid * 0.35 + treble * 0.2;
+    const delta = overall - this.prevOverall;
+    this.prevOverall = overall;
+
+    const instantBass = rawBass * rawBass;
     this.energyHistory.push(instantBass);
-    if (this.energyHistory.length > 40) this.energyHistory.shift();
+    if (this.energyHistory.length > 42) this.energyHistory.shift();
 
     const avgEnergy = this.energyHistory.reduce((a, b) => a + b, 0) / this.energyHistory.length;
     let isBeat = false;
@@ -202,13 +200,21 @@ class AudioAnalyzer {
 
     if (this.beatCooldown > 0) {
       this.beatCooldown--;
-    } else if (instantBass > avgEnergy * 1.45 && bass > 0.32) {
+    } else if (instantBass > avgEnergy * 1.42 && rawBass > 0.3) {
       isBeat = true;
-      beatStrength = Math.min(1.5, (instantBass - avgEnergy) * 3.5);
-      this.beatCooldown = 8; // 연속 오감지 방지
+      beatStrength = Math.min(1.6, (instantBass - avgEnergy) * 3.8);
+      this.beatCooldown = 8;
     }
 
-    return { bass, mid, treble, overall, isBeat, beatStrength };
+    // 노래 분위기 분류 (고조 / 감쇠·여운 / 안정)
+    let moodVibe = 'calm';
+    if (overall > 0.42 || delta > 0.04) {
+      moodVibe = 'energetic';
+    } else if (delta < -0.025 || (overall < 0.22 && mid > bass)) {
+      moodVibe = 'fading';
+    }
+
+    return { bass, mid, treble, overall, delta, isBeat, beatStrength, moodVibe };
   }
 
   getAudioStream() {
@@ -216,7 +222,6 @@ class AudioAnalyzer {
     return this.mediaStreamDest.stream;
   }
 
-  // MP3 파일 없이도 테스트할 수 있는 내장 신스 루프
   _startSynthLoop() {
     let step = 0;
     const scales = {
@@ -237,7 +242,7 @@ class AudioAnalyzer {
       if (this.synthMode === 'beat') {
         osc.type = step % 2 === 0 ? 'sine' : 'triangle';
         if (step % 2 === 0) {
-          osc.frequency.setValueAtTime(140, now);
+          osc.frequency.setValueAtTime(145, now);
           osc.frequency.exponentialRampToValueAtTime(42, now + 0.18);
         } else {
           osc.frequency.setValueAtTime(freq * 2, now);
@@ -247,13 +252,12 @@ class AudioAnalyzer {
       } else if (this.synthMode === 'gayageum') {
         osc.type = 'sawtooth';
         osc.frequency.setValueAtTime(freq, now);
-        // 농현(비브라토) 효과
         osc.frequency.linearRampToValueAtTime(freq * 1.03, now + 0.15);
         osc.frequency.linearRampToValueAtTime(freq, now + 0.35);
 
         const filter = this.audioCtx.createBiquadFilter();
         filter.type = 'lowpass';
-        filter.frequency.setValueAtTime(1100, now);
+        filter.frequency.setValueAtTime(1150, now);
 
         osc.connect(filter);
         filter.connect(env);

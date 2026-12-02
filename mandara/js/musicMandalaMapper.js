@@ -1,19 +1,25 @@
 /**
- * [모듈 4] js/musicMandalaMapper.js
- * 역할: 오디오 분석기에서 추출된 저음(Bass), 중음(Mid), 고음(Treble), 비트(Beat) 신호를
- *       만다라의 반경 팽창, 층별 회전 속도, 꽃잎 개화 각도, 외곽 입자 방출량 등 물리·시각 파라미터로 변환합니다.
+ * [모듈 6] js/musicMandalaMapper.js
+ * 역할: 저음(Bass), 중음(Mid), 고음(Treble), 비트(Beat Kick) 분석값을
+ *       만다라 반경 팽창, 회전 속도, 개화 각도, 무한 생성/소멸 속도, 색상 이동,
+ *       한 글자 자막 펄스 등 다차원 시각 파라미터로 매핑합니다.
  */
 window.MandalaApp = window.MandalaApp || {};
 
 class MusicMandalaMapper {
   constructor() {
-    // 사용자 조절 민감도 가중치
-    this.bassSensitivity = 1.3;
-    this.midSensitivity = 1.0;
-    this.trebleSensitivity = 1.2;
-    this.beatPunchStrength = 1.0;
+    this.syncConfig = {
+      bassGain: 1.4,
+      bassThreshold: 0.20,
+      midGain: 1.1,
+      midSmoothing: 0.82,
+      trebleGain: 1.3,
+      trebleParticleGain: 1.2,
+      beatGain: 1.2,
+      beatSpawnLayer: true,
+      beatCharPulse: true
+    };
 
-    // 누적 회전 각도 및 감쇠(Decay) 상태
     this.baseRotation = 0;
     this.beatShockwave = 0;
     this.smoothBass = 0;
@@ -21,44 +27,36 @@ class MusicMandalaMapper {
     this.smoothTreble = 0;
   }
 
-  /**
-   * 오디오 메트릭을 만다라 렌더링 제어값으로 매핑
-   */
   mapAudioToVisuals(audioMetrics, dt = 0.016) {
     const { bass, mid, treble, isBeat, beatStrength } = audioMetrics;
 
-    // 부드러운 스무딩 적용
-    const attack = Math.min(1, dt * 18);
-    this.smoothBass += (bass - this.smoothBass) * attack;
-    this.smoothMid += (mid - this.smoothMid) * attack;
-    this.smoothTreble += (treble - this.smoothTreble) * attack;
+    const attackBass = Math.min(1, dt * 18);
+    const attackMid = Math.min(1, dt * (22 * (1 - this.syncConfig.midSmoothing * 0.7)));
+    const attackTreble = Math.min(1, dt * 20);
 
-    // 비트 충격파 감쇠 계산
+    this.smoothBass += (bass - this.smoothBass) * attackBass;
+    this.smoothMid += (mid - this.smoothMid) * attackMid;
+    this.smoothTreble += (treble - this.smoothTreble) * attackTreble;
+
     if (isBeat) {
-      this.beatShockwave = Math.min(1.8, this.beatShockwave + beatStrength * this.beatPunchStrength);
+      this.beatShockwave = Math.min(2.0, this.beatShockwave + beatStrength * this.syncConfig.beatGain);
     } else {
-      this.beatShockwave *= Math.pow(0.06, dt);
+      this.beatShockwave *= Math.pow(0.05, dt);
     }
 
-    // 중음(Mid) 에너지에 비례한 기본 회전 누적
-    const angularVelocity = 0.18 + this.smoothMid * this.midSensitivity * 1.35;
+    const angularVelocity = 0.14 + this.smoothMid * this.syncConfig.midGain * 1.25;
     this.baseRotation += angularVelocity * dt;
 
     return {
-      // 저음 -> 전체 만다라 코어 및 반경 팽창 계수 (1.0 ~ 1.65)
-      radiusScale: 1.0 + this.smoothBass * this.bassSensitivity * 0.48 + this.beatShockwave * 0.14,
-
-      // 중음 -> 꽃잎 개화(퍼짐) 각도 및 층간 교차 회전 오프셋
-      petalBloom: 0.85 + this.smoothMid * this.midSensitivity * 0.55,
+      radiusScale: 1.0 + this.smoothBass * this.syncConfig.bassGain * 0.42 + this.beatShockwave * 0.12,
+      petalBloom: 0.85 + this.smoothMid * this.syncConfig.midGain * 0.50,
       rotationAngle: this.baseRotation,
-
-      // 고음 -> 외곽 세공 복잡도, 선명도, 꽃잎 끝 이슬/먹물 입자 방출 속도
-      filigreeIntensity: Math.min(1.5, 0.3 + this.smoothTreble * this.trebleSensitivity * 1.2),
-      particleSpawnRate: this.smoothTreble * this.trebleSensitivity,
-
-      // 비트 -> 충격파 링 반경 및 투명도
+      filigreeIntensity: Math.min(1.6, 0.25 + this.smoothTreble * this.syncConfig.trebleGain * 1.25),
+      particleSpawnRate: this.smoothTreble * this.syncConfig.trebleParticleGain,
+      colorShiftOffset: this.smoothMid * this.syncConfig.midGain * 0.12,
       shockwavePulse: this.beatShockwave,
-      isBeatTriggered: isBeat
+      isBeatTriggered: isBeat,
+      charPulseScale: (this.syncConfig.beatCharPulse && isBeat) ? 1.18 : (1.0 + this.beatShockwave * 0.06)
     };
   }
 }
