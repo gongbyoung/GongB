@@ -1,7 +1,6 @@
 /**
  * [모듈 1] js/audioAnalyzer.js
- * 역할: Web Audio API를 이용한 오디오 디코딩, 실시간 주파수(저음/중음/고음) 에너지 추출,
- *       비트 온셋(Beat Kick) 감지, 노래 분위기(잔잔/고조/여운) 판별 및 내장 신스를 제공합니다.
+ * 역할: Web Audio API 기반 주파수(저/중/고음) 및 비트 온셋 분석, 내장 신스 제공
  */
 window.MandalaApp = window.MandalaApp || {};
 
@@ -206,7 +205,6 @@ class AudioAnalyzer {
       this.beatCooldown = 8;
     }
 
-    // 노래 분위기 분류 (고조 / 감쇠·여운 / 안정)
     let moodVibe = 'calm';
     if (overall > 0.42 || delta > 0.04) {
       moodVibe = 'energetic';

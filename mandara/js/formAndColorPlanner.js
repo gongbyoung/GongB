@@ -1,20 +1,14 @@
 /**
  * [모듈 3] js/formAndColorPlanner.js
- * 역할: 가사 키워드·자음모음 프로파일·노래 분위기를 종합하여
- *       1) img/ Shape와 패턴 선택, 2) 전체 모양(구도·비중·여백), 3) 예술 채색 테마,
- *       4) 전개 모드(하나 만들기 / 무한 생성 / 무한 소멸) 자동·수동 결정을 수행합니다.
+ * 역할: 가사·자음모음·노래 분위기를 종합하여 Shape, 패턴, 예술 채색, 전개 모드(단일/확산/소멸)를 결정합니다.
  */
 window.MandalaApp = window.MandalaApp || {};
 
 class FormAndColorPlanner {
   constructor() {
-    this.manifest = {
-      shapes: [],
-      patterns: []
-    };
+    this.manifest = { shapes: [], patterns: [] };
     this.loadedImages = new Map();
 
-    // 예술 채색 그라디언트 프리셋 (도스 원색 느낌을 배제한 회화적 팔레트)
     this.colorPresets = {
       sumi_gold: {
         name: '수묵 & 금박 포인트',
@@ -38,7 +32,7 @@ class FormAndColorPlanner {
           { pos: 0.72, color: '#e8b4bc' },
           { pos: 1.0, color: '#f7e8e3' }
         ],
-        moodKeywords: ['봄', '꽃', '사랑', '바람', '미소', '햇살', '설렘']
+        moodKeywords: ['봄', '꽃', '사랑', '바람', '미소', '햇살', '설렘', '나무']
       },
       cinnabar_ink: {
         name: '먹빛 & 주홍(Cinnabar)',
@@ -62,7 +56,7 @@ class FormAndColorPlanner {
           { pos: 0.78, color: '#7ea8be' },
           { pos: 1.0, color: '#e6f0f5' }
         ],
-        moodKeywords: ['비', '눈물', '그리움', '바다', '별', '은하', '하늘']
+        moodKeywords: ['비', '눈물', '그리움', '바다', '별', '은하', '하늘', '하얀']
       }
     };
   }
@@ -75,13 +69,12 @@ class FormAndColorPlanner {
         await this._preloadAssets();
       }
     } catch (e) {
-      // file:// 환경에서 fetch가 제한될 경우 기본 내장 매니페스트 폴백
       this.manifest = {
         shapes: [
-          { id: 'shape_circle_zen', name: '동심원 균형 링', file: 'img/shape_circle_zen.svg', geometryType: 'circle_and_right_angle', moodTags: ['고요', '달', '밤'], promptHint: 'concentric minimalist rings' },
-          { id: 'shape_vertical_drop', name: '수직 낙하선 & 물방울', file: 'img/shape_vertical_drop.svg', geometryType: 'vertical_and_drop', moodTags: ['비', '눈물', '그리움'], promptHint: 'slender vertical lines with minimal teardrop' },
+          { id: 'shape_circle_zen', name: '동심원 균형 링', file: 'img/shape_circle_zen.svg', geometryType: 'circle_embrace', moodTags: ['고요', '달', '밤'], promptHint: 'concentric minimalist rings' },
+          { id: 'shape_vertical_drop', name: '수직 낙하선 & 물방울', file: 'img/shape_vertical_drop.svg', geometryType: 'vertical_drop', moodTags: ['비', '눈물', '그리움'], promptHint: 'slender vertical lines with minimal teardrop' },
           { id: 'shape_prism_burst', name: '방사형 프리즘 각', file: 'img/shape_prism_burst.svg', geometryType: 'diagonal_prism', moodTags: ['불', '빛', '열정', '별'], promptHint: 'sharp angular geometric shards' },
-          { id: 'shape_arch_frame', name: '비대칭 아치 & 분할면', file: 'img/shape_arch_frame.svg', geometryType: 'arch_and_split', moodTags: ['봄', '꽃', '사랑', '바람'], promptHint: 'minimalist architectural arch' }
+          { id: 'shape_arch_frame', name: '비대칭 아치 & 분할면', file: 'img/shape_arch_frame.svg', geometryType: 'right_angle_cut', moodTags: ['봄', '꽃', '사랑', '바람', '나무'], promptHint: 'minimalist architectural arch' }
         ],
         patterns: [
           { id: 'pat_hanji_grid', name: '미세 창살 격자', file: 'img/patterns/pat_hanji_grid.svg', tileMode: 'repeat', promptHint: 'subtle hairline grid' },
@@ -124,25 +117,18 @@ class FormAndColorPlanner {
       tileMode: 'repeat',
       promptHint: `custom geometric ${category} reference (${name})`
     };
-    if (category === 'shape') {
-      this.manifest.shapes.push(item);
-    } else {
-      this.manifest.patterns.push(item);
-    }
+    if (category === 'shape') this.manifest.shapes.push(item);
+    else this.manifest.patterns.push(item);
     this.registerImageAsset(id, dataUrl);
     return item;
   }
 
-  /**
-   * 장면(Scene) + 음악 분위기 + 사용자 정책을 종합하여 최종 조형·채색·전개 모드 계획 수립
-   */
   planScene(scene, audioMetrics, globalConfig) {
     if (!scene) return null;
 
     const text = scene.lyricText;
     const jamo = scene.jamoProfile;
 
-    // 1. Shape 선택 (사용자 지정 또는 가사/자모 자동 매칭 + 연속 중복 방지)
     let selectedShape = this.manifest.shapes[0] || null;
     if (globalConfig.shapeSelection && globalConfig.shapeSelection !== 'auto') {
       selectedShape = this.manifest.shapes.find(s => s.id === globalConfig.shapeSelection) || selectedShape;
@@ -153,13 +139,8 @@ class FormAndColorPlanner {
         for (const tag of (s.moodTags || [])) {
           if (text.includes(tag)) score += 3;
         }
-        if (s.geometryType === jamo.axisDirection || s.geometryType === jamo.strokeGeometry) {
-          score += 2;
-        }
-        // 연속 컷 중복 회피 보정
-        if (scene.index > 0 && (scene.index % this.manifest.shapes.length) === this.manifest.shapes.indexOf(s)) {
-          score += 0.5;
-        }
+        if (s.geometryType === jamo.axisDirection || s.geometryType === jamo.strokeGeometry) score += 2;
+        if (scene.index > 0 && (scene.index % this.manifest.shapes.length) === this.manifest.shapes.indexOf(s)) score += 0.5;
         if (score > bestScore) {
           bestScore = score;
           selectedShape = s;
@@ -167,7 +148,6 @@ class FormAndColorPlanner {
       }
     }
 
-    // 2. 패턴 선택
     let selectedPattern = null;
     if (globalConfig.patternSelection === 'none') {
       selectedPattern = null;
@@ -177,7 +157,6 @@ class FormAndColorPlanner {
       selectedPattern = this.manifest.patterns[scene.index % this.manifest.patterns.length];
     }
 
-    // 3. 예술 채색 테마 선택
     let colorPresetKey = globalConfig.colorThemePreset;
     if (colorPresetKey === 'auto') {
       colorPresetKey = 'sumi_gold';
@@ -192,7 +171,6 @@ class FormAndColorPlanner {
     }
     const activeColorPreset = this.colorPresets[colorPresetKey] || this.colorPresets.sumi_gold;
 
-    // 4. 전개 모드 결정 (하나 만들기: single / 무한 생성: expand / 무한 소멸: vanish)
     let autoSuggestedMode = 'single';
     if (text.includes('사라') || text.includes('멀어') || text.includes('밤') || text.includes('기억') || audioMetrics.moodVibe === 'fading') {
       autoSuggestedMode = 'vanish';

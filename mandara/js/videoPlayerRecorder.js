@@ -1,13 +1,13 @@
 /**
  * [모듈 8] js/videoPlayerRecorder.js
- * 역할: 60FPS 애니메이션 루프 실행, 16:9 / 9:16 비율 전환,
- *       그리고 HTML5 Canvas + Web Audio 오디오 스트림 합성 MP4 영상 다운로드를 수행합니다.
+ * 역할: FHD(1920x1080 / 1080x1920) 고정 해상도 렌더 루프, 스튜디오 프리뷰 캔버스 동기화, MP4 저장
  */
 window.MandalaApp = window.MandalaApp || {};
 
 class VideoPlayerRecorder {
   constructor(options) {
     this.canvas = options.canvas;
+    this.studioCanvas = options.studioCanvas;
     this.audioAnalyzer = options.audioAnalyzer;
     this.lyricsAnalyzer = options.lyricsAnalyzer;
     this.planner = options.planner;
@@ -20,12 +20,13 @@ class VideoPlayerRecorder {
 
     this.rafId = null;
     this.lastTimestamp = 0;
+    this.isStudioOpen = false;
 
     this.mediaRecorder = null;
     this.recordedChunks = [];
     this.isRecording = false;
     this.fps = 60;
-    this.videoBitsPerSecond = 14000000;
+    this.videoBitsPerSecond = 20000000;
   }
 
   startRenderLoop() {
@@ -45,15 +46,30 @@ class VideoPlayerRecorder {
       this.shapeConfig.updateColorInterpolation(plan, dt);
       const mappedVisuals = this.musicMapper.mapAudioToVisuals(audioMetrics, dt);
 
-      this.mandalaGenerator.render(
-        this.shapeConfig,
-        mappedVisuals,
-        lyricData,
-        plan,
-        this.planner,
-        this.musicMapper,
-        dt
-      );
+      if (this.isStudioOpen && this.studioCanvas) {
+        // 2번 조형·자모 스튜디오가 열려 있을 때는 스튜디오 대형 캔버스만 집중 렌더링
+        this.mandalaGenerator.renderToTarget(
+          this.studioCanvas,
+          this.shapeConfig,
+          mappedVisuals,
+          lyricData,
+          plan,
+          this.planner,
+          this.musicMapper,
+          dt,
+          true
+        );
+      } else {
+        this.mandalaGenerator.render(
+          this.shapeConfig,
+          mappedVisuals,
+          lyricData,
+          plan,
+          this.planner,
+          this.musicMapper,
+          dt
+        );
+      }
 
       this.onFrameUpdate({
         currentTime,
@@ -125,8 +141,8 @@ class VideoPlayerRecorder {
       const a = document.createElement('a');
       a.style.display = 'none';
       a.href = url;
-      const ratioTag = this.shapeConfig.aspectRatio === '9:16' ? 'shorts_9x16' : 'landscape_16x9';
-      a.download = `geom_mandala_mv_${ratioTag}_${Date.now()}.mp4`;
+      const ratioTag = this.shapeConfig.aspectRatio === '9:16' ? 'FHD_9x16' : 'FHD_16x9';
+      a.download = `geom_mandala_${ratioTag}_${Date.now()}.mp4`;
       document.body.appendChild(a);
       a.click();
 
@@ -136,7 +152,7 @@ class VideoPlayerRecorder {
       }, 500);
 
       this.isRecording = false;
-      this.onRecordStateChange(false, 'MP4 영상 렌더링 및 다운로드 완료!');
+      this.onRecordStateChange(false, 'FHD MP4 영상 렌더링 및 다운로드 완료!');
     };
 
     if (fromStart) {
@@ -151,7 +167,7 @@ class VideoPlayerRecorder {
 
     this.mediaRecorder.start(250);
     this.isRecording = true;
-    this.onRecordStateChange(true, '실시간 MP4 영상 인코딩 중... (곡 종료 시 자동 저장)');
+    this.onRecordStateChange(true, 'FHD 실시간 MP4 인코딩 중... (곡 종료 시 자동 저장)');
   }
 
   stopRecording() {

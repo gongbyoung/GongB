@@ -1,8 +1,5 @@
 /**
  * [모듈 4] js/zImagePromptBuilder.js
- * 역할: 고정 스타일 락(Style Lock)과 네거티브 제약, 선택된 img/ Shape·패턴,
- *       자음·모음 조형 구조, 그라디언트 채색, 여백 규격을 결합해
- *       Z-Image Turbo용 구조화 프롬프트 및 중간 산출물 JSON을 생성합니다.
  */
 window.MandalaApp = window.MandalaApp || {};
 
@@ -18,7 +15,7 @@ class ZImagePromptBuilder {
 
     const shapeHint = plan.selectedShape ? plan.selectedShape.promptHint : 'balanced geometric primitives';
     const patternHint = plan.selectedPattern ? `, layered with ${plan.selectedPattern.promptHint}` : '';
-    const jamoHint = `Korean jamo geometric structure (${plan.jamoProfile.axisDirection}, ${plan.jamoProfile.strokeGeometry})`;
+    const jamoHint = `Korean jamo geometric art (${shapeConfig.jamoArtStyle}, ${shapeConfig.jamoLayout})`;
     const colorHint = `${plan.activeColorPreset.name} palette (${plan.activeColorPreset.stops.map(s => s.color).join(' to ')})`;
     const marginHint = `clean empty ${shapeConfig.safeMarginZone} negative space (${Math.round(shapeConfig.safeMarginRatio * 100)}% margin) for typography`;
     const flowHint = plan.effectiveMode === 'expand'
@@ -47,6 +44,8 @@ class ZImagePromptBuilder {
           patternAsset: plan.selectedPattern ? plan.selectedPattern.file : null,
           shapeWeight: shapeConfig.shapeWeight,
           patternOpacity: shapeConfig.patternOpacity,
+          jamoArtStyle: shapeConfig.jamoArtStyle,
+          jamoLayout: shapeConfig.jamoLayout,
           jamoWeight: shapeConfig.jamoWeight,
           symmetry: shapeConfig.symmetry,
           layers: shapeConfig.layers
@@ -71,11 +70,7 @@ class ZImagePromptBuilder {
       };
     });
 
-    return {
-      projectMeta,
-      globalConfig,
-      scenes: sceneRecords
-    };
+    return { projectMeta, globalConfig, scenes: sceneRecords };
   }
 }
 

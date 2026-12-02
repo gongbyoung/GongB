@@ -1,49 +1,60 @@
 /**
  * [모듈 5] js/mandalaShapeConfig.js
- * 역할: 웹 UI에서 조절 가능한 모든 설정값(Shape/패턴 비중, 자음·모음 조형,
- *       3가지 전개 모드, 그라디언트 그래프 4스톱, 다중 노이즈, 안전 여백, 프리셋 localStorage 저장)을 관리합니다.
+ * 역할: FHD 고정 해상도(1920x1080 / 1080x1920), 아티스트 자모 벡터 스타일 및
+ *       공간 배치 파라미터, 그라디언트/노이즈/여백 설정을 관리합니다.
  */
 window.MandalaApp = window.MandalaApp || {};
 
 class MandalaShapeConfig {
   constructor() {
-    this.storageKey = 'mandala_studio_v2_preset';
+    this.storageKey = 'mandala_studio_v3_fhd_preset';
     this.resetToDefaults();
     this.loadFromLocalStorage();
   }
 
   resetToDefaults() {
-    this.aspectRatio = '16:9';
+    this.aspectRatio = '16:9'; // '16:9' (1920x1080) | '9:16' (1080x1920)
 
-    // 1. Shape & 패턴 & 자음모음 혼합 비율
+    // 1. Shape & 패턴
     this.shapeSelection = 'auto';
     this.shapeWeight = 0.65;
     this.patternSelection = 'auto';
     this.patternOpacity = 0.28;
     this.patternScale = 1.0;
 
-    this.jamoWeight = 0.55;
-    this.jamoLayout = 'radial_ring'; // 'radial_ring' | 'axis_split' | 'orbit_constellation'
-    this.jamoStrokeWidth = 2.0;
+    // 2. 아티스트 자음·모음 벡터 조형 & 공간 배치 (중심 탈피)
+    this.jamoArtStyle = 'arch_monoline'; // 'arch_monoline' | 'hanok_lattice' | 'calligraphy_taper' | 'constellation_node' | 'deconstructed_shard'
+    this.jamoWeight = 0.65;
+    this.jamoScale = 1.0;
+    this.jamoStrokeWidth = 1.8;
+    this.jamoDoubleOffset = 4;
 
-    // 2. 기하학 골격 & 여백
+    this.jamoLayout = 'golden_spiral'; // 'golden_spiral' | 'asymmetric_drift' | 'orbit_constellation' | 'axis_split' | 'radial_ring'
+    this.jamoRotationMode = 'upright_art'; // 'upright_art' | 'tangential' | 'organic_tilt' | 'counter_spin'
+    this.jamoJitter = 0.35;
+    this.jamoInnerHollow = 0.28;
+    this.jamoCount = 10;
+    this.jamoRandomSeed = 17;
+
+    // 3. 기하학 골격 & 여백
     this.symmetry = 12;
     this.layers = 5;
     this.petalCurvature = 0.60;
     this.safeMarginZone = 'bottom';
     this.safeMarginRatio = 0.24;
+    this.showSafeZoneGuide = true;
 
-    // 3. 전개 모드 (하나 만들기 / 무한 생성 / 무한 소멸)
-    this.flowModePolicy = 'auto'; // 'auto' | 'single' | 'expand' | 'vanish'
+    // 4. 전개 모드
+    this.flowModePolicy = 'auto';
     this.flowSpeed = 1.0;
     this.spawnInterval = 0.65;
     this.spiralTwist = 0.35;
 
-    // 4. 예술 채색: 그라디언트 그래프 & 다중 노이즈
+    // 5. 예술 채색
     this.colorThemePreset = 'auto';
     this.gradientGraph = {
-      type: 'radial', // 'radial' | 'linear'
-      curve: 'smooth', // 'smooth' | 'linear' | 'vivid'
+      type: 'radial',
+      curve: 'smooth',
       stops: [
         { pos: 0.00, color: '#121620' },
         { pos: 0.38, color: '#2b3648' },
@@ -64,18 +75,14 @@ class MandalaShapeConfig {
     this.audioColorShift = 0.15;
     this.autoSubtitleContrast = true;
 
-    // 5. 자막 연출
+    // 6. 자막 연출 (FHD 기준 스케일)
     this.showSubtitle = true;
-    this.subtitleMode = 'single_char_cut'; // 'single_char_cut' | 'typewriter_line' | 'full_line'
-    this.subtitleSize = 34;
+    this.subtitleMode = 'single_char_cut';
+    this.subtitleSize = 48;
 
-    // 실시간 보간 상태
     this.currentGradientStops = JSON.parse(JSON.stringify(this.gradientGraph.stops));
   }
 
-  /**
-   * 그라디언트 그래프의 스톱 색상을 목표 프리셋으로 부드럽게 보간
-   */
   updateColorInterpolation(plan, dt = 0.016) {
     if (!plan) return;
     const targetStops = this.colorThemePreset === 'auto'
@@ -91,44 +98,18 @@ class MandalaShapeConfig {
     }
   }
 
+  // FHD 고정 해상도 반환
   getCanvasDimensions() {
     return this.aspectRatio === '9:16'
-      ? { width: 720, height: 1280 }
-      : { width: 1280, height: 720 };
+      ? { width: 1080, height: 1920 }
+      : { width: 1920, height: 1080 };
   }
 
   saveToLocalStorage() {
     try {
-      const payload = {
-        aspectRatio: this.aspectRatio,
-        shapeSelection: this.shapeSelection,
-        shapeWeight: this.shapeWeight,
-        patternSelection: this.patternSelection,
-        patternOpacity: this.patternOpacity,
-        patternScale: this.patternScale,
-        jamoWeight: this.jamoWeight,
-        jamoLayout: this.jamoLayout,
-        jamoStrokeWidth: this.jamoStrokeWidth,
-        symmetry: this.symmetry,
-        layers: this.layers,
-        petalCurvature: this.petalCurvature,
-        safeMarginZone: this.safeMarginZone,
-        safeMarginRatio: this.safeMarginRatio,
-        flowModePolicy: this.flowModePolicy,
-        flowSpeed: this.flowSpeed,
-        spawnInterval: this.spawnInterval,
-        spiralTwist: this.spiralTwist,
-        colorThemePreset: this.colorThemePreset,
-        gradientGraph: this.gradientGraph,
-        noiseLayers: this.noiseLayers,
-        inkTrailAlpha: this.inkTrailAlpha,
-        audioColorShift: this.audioColorShift,
-        autoSubtitleContrast: this.autoSubtitleContrast,
-        showSubtitle: this.showSubtitle,
-        subtitleMode: this.subtitleMode,
-        subtitleSize: this.subtitleSize
-      };
-      localStorage.setItem(this.storageKey, JSON.stringify(payload));
+      const data = { ...this };
+      delete data.storageKey;
+      localStorage.setItem(this.storageKey, JSON.stringify(data));
       return true;
     } catch (e) {
       return false;

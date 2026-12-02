@@ -1,8 +1,5 @@
 /**
  * [모듈 6] js/musicMandalaMapper.js
- * 역할: 저음(Bass), 중음(Mid), 고음(Treble), 비트(Beat Kick) 분석값을
- *       만다라 반경 팽창, 회전 속도, 개화 각도, 무한 생성/소멸 속도, 색상 이동,
- *       한 글자 자막 펄스 등 다차원 시각 파라미터로 매핑합니다.
  */
 window.MandalaApp = window.MandalaApp || {};
 
