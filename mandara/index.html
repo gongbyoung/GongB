@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Mandala Audio Visualizer Studio (Modular)</title>
+  <title>Mandala & Geometric Still Studio v2.0</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <!-- 상단 한 줄 컨트롤 바 (미트포앤 스타일) -->
   <header class="top-bar">
     <div class="top-left">
-      <span class="brand-badge">MANDALA STUDIO</span>
+      <span class="brand-badge">GEOM-MANDALA v2</span>
       <label class="btn btn-primary" for="audioFileInput">
         <span>🎵 MP3 불러오기</span>
         <input type="file" id="audioFileInput" accept="audio/*" hidden />
@@ -37,7 +37,12 @@
         <button class="seg-btn active" data-ratio="16:9">16:9 가로</button>
         <button class="seg-btn" data-ratio="9:16">9:16 쇼츠</button>
       </div>
-      <button id="recordMp4Btn" class="btn btn-accent">⏺ MP4 영상 저장</button>
+      <button id="exportJsonBtn" class="btn" title="전체 설정 및 장면·프롬프트 JSON 저장">💾 JSON 저장</button>
+      <label class="btn" for="importJsonInput" title="저장된 설정/장면 JSON 불러오기">
+        <span>📂 불러오기</span>
+        <input type="file" id="importJsonInput" accept=".json" hidden />
+      </label>
+      <button id="recordMp4Btn" class="btn btn-accent">⏺ MP4 렌더링</button>
     </div>
   </header>
 
@@ -47,141 +52,365 @@
       <canvas id="mandalaCanvas" width="1280" height="720"></canvas>
       <div id="recordingIndicator" class="rec-badge hidden">● REC 렌더링 중...</div>
     </div>
+
     <!-- 실시간 분석 HUD -->
     <div class="hud-overlay">
-      <div class="hud-chip">저음(Bass): <strong id="hudBass">0%</strong></div>
-      <div class="hud-chip">중음(Mid): <strong id="hudMid">0%</strong></div>
-      <div class="hud-chip">고음(Treble): <strong id="hudTreble">0%</strong></div>
-      <div class="hud-chip">감정 테마: <strong id="hudMood">평온 (기본)</strong></div>
-      <div class="hud-chip">대칭 수: <strong id="hudSymmetry">12각</strong></div>
+      <div class="hud-chip">저음: <strong id="hudBass">0%</strong></div>
+      <div class="hud-chip">중음: <strong id="hudMid">0%</strong></div>
+      <div class="hud-chip">고음: <strong id="hudTreble">0%</strong></div>
+      <div class="hud-chip">전개 모드: <strong id="hudFlowMode">하나 만들기</strong></div>
+      <div class="hud-chip">자음·모음 축: <strong id="hudJamoAxis">수평 고요</strong></div>
+      <div class="hud-chip">활성 컷: <strong id="hudSceneId">scene_001</strong></div>
     </div>
   </main>
 
-  <!-- 하단 고정 메뉴/설정 패널 -->
+  <!-- 하단 고정 설정 도크 (6개 전문 탭) -->
   <footer class="bottom-dock">
     <nav class="dock-tabs">
-      <button class="dock-tab active" data-tab="tab-lyrics">1. 가사 & 감정 분석</button>
-      <button class="dock-tab" data-tab="tab-shape">2. 만다라 형태 설정</button>
-      <button class="dock-tab" data-tab="tab-mapping">3. 만다라-음악 관계성</button>
-      <button class="dock-tab" data-tab="tab-export">4. 재생 & MP4 출력 설정</button>
+      <button class="dock-tab active" data-tab="tab-lyrics">1. 가사·자음모음 & 글자컷</button>
+      <button class="dock-tab" data-tab="tab-shape-pattern">2. Shape & 패턴·자모 조형</button>
+      <button class="dock-tab" data-tab="tab-flow-mode">3. 전개 모드 (단일/확산/소멸)</button>
+      <button class="dock-tab" data-tab="tab-coloring">4. 예술 채색 (그라디언트 & 노이즈)</button>
+      <button class="dock-tab" data-tab="tab-audio-sync">5. 음악 동조 매트릭스</button>
+      <button class="dock-tab" data-tab="tab-zimage">6. Z-Image 프롬프트 & 출력</button>
     </nav>
 
     <div class="dock-panels">
-      <!-- 탭 1: 가사 분석 -->
+      <!-- 탭 1: 가사, 자음·모음 분석 및 한 글자 컷 -->
       <section id="tab-lyrics" class="dock-panel active">
-        <div class="panel-grid-2">
-          <div class="control-box">
-            <div class="box-header">
-              <label for="lyricsInput"><strong>가사 입력</strong> (일반 줄바꿈 또는 [mm:ss.xx] LRC 시간 태그 지원)</label>
-              <button id="loadSampleLyricsBtn" class="btn btn-sm">샘플 가사 채우기</button>
-            </div>
-            <textarea id="lyricsInput" rows="4" placeholder="[00:02.00] 고요한 달빛 아래 수묵처럼 번지는 밤&#10;[00:07.00] 봄바람 꽃잎 흩날리며 사랑이 피어나네&#10;[00:12.00] 붉은 불꽃처럼 뜨겁게 타오르는 심장 소리&#10;[00:17.00] 빗방울 떨어지는 창가에서 그리움을 노래해"></textarea>
-          </div>
-          <div class="control-box">
-            <strong>실시간 가사/감정 매핑 상태</strong>
-            <div class="mood-preview-box">
-              <p>현재 자막: <span id="previewCurrentLyric" class="highlight-text">-</span></p>
-              <p>감지된 감정 키워드: <span id="previewKeywords" class="tag-list">없음</span></p>
-              <div class="inline-controls">
-                <label><input type="checkbox" id="showSubtitleChk" checked /> 캔버스 자막 오버레이 표시</label>
-                <label>자막 크기: <input type="range" id="subtitleSizeRange" min="18" max="54" value="30" /></label>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- 탭 2: 만다라 형태 설정 -->
-      <section id="tab-shape" class="dock-panel">
-        <div class="panel-grid-4">
-          <div class="control-box">
-            <label>화풍 테마 모드</label>
-            <select id="artStyleSelect" class="select-control full-w">
-              <option value="auto">✨ 가사 감정 자동 연동</option>
-              <option value="pastel">🌸 파스텔 수채화 (Pastel)</option>
-              <option value="sumi">🖌️ 동양 수묵화 (Sumi-e Ink)</option>
-              <option value="neon_zen">🌌 몽환 야광 만다라</option>
-            </select>
-          </div>
-          <div class="control-box">
-            <label>기본 대칭 수 (꽃잎 개수): <span id="symmetryVal">12</span>각</label>
-            <input type="range" id="symmetryRange" min="6" max="24" step="2" value="12" />
-            <label class="mt-6"><input type="checkbox" id="autoSymmetryChk" checked /> 가사 감정에 따라 대칭 수 자동 변경</label>
-          </div>
-          <div class="control-box">
-            <label>중첩 레이어 깊이: <span id="layersVal">5</span>겹</label>
-            <input type="range" id="layersRange" min="2" max="9" step="1" value="5" />
-            <label class="mt-6">꽃잎 곡률(뾰족함↔둥글기): <span id="petalCurveVal">0.65</span></label>
-            <input type="range" id="petalCurveRange" min="0.2" max="1.2" step="0.05" value="0.65" />
-          </div>
-          <div class="control-box">
-            <label>선 굵기 & 번짐 강도: <span id="strokeVal">2.0</span></label>
-            <input type="range" id="strokeRange" min="0.5" max="5.0" step="0.25" value="2.0" />
-            <label class="mt-6"><input type="checkbox" id="showParticlesChk" checked /> 꽃잎 끝 이슬/먹물 입자 효과</label>
-          </div>
-        </div>
-      </section>
-
-      <!-- 탭 3: 만다라와 음악의 관계성 적용 -->
-      <section id="tab-mapping" class="dock-panel">
-        <div class="panel-grid-4">
-          <div class="control-box">
-            <label>저음(Bass) → 중심 팽창 민감도: <span id="bassSensVal">1.3</span>x</label>
-            <input type="range" id="bassSensRange" min="0" max="3.0" step="0.1" value="1.3" />
-            <small>킥 드럼과 베이스에 맞춰 만다라 반경이 팽창합니다.</small>
-          </div>
-          <div class="control-box">
-            <label>중음(Mid) → 꽃잎 개화·회전 속도: <span id="midSensVal">1.0</span>x</label>
-            <input type="range" id="midSensRange" min="0" max="3.0" step="0.1" value="1.0" />
-            <small>보컬과 멜로디 대역에 맞춰 층별 교차 회전이 가속됩니다.</small>
-          </div>
-          <div class="control-box">
-            <label>고음(Treble) → 섬세 문양·입자 방출: <span id="trebleSensVal">1.2</span>x</label>
-            <input type="range" id="trebleSensRange" min="0" max="3.0" step="0.1" value="1.2" />
-            <small>하이햇과 고주파 울림이 외곽 세공과 입자를 생성합니다.</small>
-          </div>
-          <div class="control-box">
-            <label>비트 충격(Beat Kick) 파동 강도: <span id="beatPunchVal">1.0</span>x</label>
-            <input type="range" id="beatPunchRange" min="0" max="2.5" step="0.1" value="1.0" />
-            <small>강한 비트가 감지될 때 충격파 링과 문양 맥동을 일으킵니다.</small>
-          </div>
-        </div>
-      </section>
-
-      <!-- 탭 4: 영상 재생 및 저장 설정 -->
-      <section id="tab-export" class="dock-panel">
         <div class="panel-grid-3">
           <div class="control-box">
-            <label>출력 해상도 & 프레임레이트</label>
-            <div class="inline-controls">
-              <select id="fpsSelect" class="select-control">
-                <option value="30">30 FPS (표준)</option>
-                <option value="60" selected>60 FPS (부드러움)</option>
-              </select>
-              <select id="qualitySelect" class="select-control">
-                <option value="5000000">일반 화질 (5 Mbps)</option>
-                <option value="10000000" selected>고화질 (10 Mbps)</option>
-                <option value="18000000">초고화질 (18 Mbps)</option>
-              </select>
+            <div class="box-header">
+              <label for="lyricsInput"><strong>가사 입력</strong> (시간 태그 [mm:ss.xx] 또는 줄바꿈)</label>
+              <button id="loadSampleLyricsBtn" class="btn btn-sm">샘플 가사</button>
+            </div>
+            <textarea id="lyricsInput" rows="4"></textarea>
+          </div>
+          <div class="control-box">
+            <strong>실시간 자음·모음 & 장면 분석</strong>
+            <div class="info-list">
+              <div>현재 문장: <span id="previewCurrentLyric" class="highlight-text">-</span></div>
+              <div>지배 자음(획 성질): <span id="previewConsonants" class="tag-list">-</span></div>
+              <div>지배 모음(공간 축): <span id="previewVowels" class="tag-list">-</span></div>
+              <div>추천 Shape & 패턴: <span id="previewMatchedAsset" class="tag-list">-</span></div>
             </div>
           </div>
           <div class="control-box">
-            <label>자동 렌더링 모드</label>
-            <label class="mt-6"><input type="checkbox" id="recordFromStartChk" checked /> 저장 시작 시 00:00부터 끝까지 자동 녹화 후 다운로드</label>
-            <small>체크 해제 시 원하는 구간만 수동으로 녹화 시작/중지할 수 있습니다.</small>
+            <strong>한 글자 단위 자막 연출 설정</strong>
+            <label><input type="checkbox" id="showSubtitleChk" checked /> 캔버스 자막 오버레이 표시</label>
+            <label>자막 모드:
+              <select id="subtitleModeSelect" class="select-control">
+                <option value="single_char_cut" selected>한 글자 컷 (현재 음절 강조)</option>
+                <option value="typewriter_line">한 글자씩 순차 누적 (타자기)</option>
+                <option value="full_line">문장 전체 표시</option>
+              </select>
+            </label>
+            <label>자막 크기: <span id="subtitleSizeVal">34</span>px
+              <input type="range" id="subtitleSizeRange" min="20" max="72" value="34" />
+            </label>
+            <label>안전 여백 위치:
+              <select id="safeMarginZoneSelect" class="select-control">
+                <option value="bottom" selected>하단 여백 (Bottom)</option>
+                <option value="top">상단 여백 (Top)</option>
+                <option value="center">중앙 여백 (Center)</option>
+              </select>
+            </label>
           </div>
+        </div>
+      </section>
+
+      <!-- 탭 2: Shape(img/) & 패턴 & 자음·모음 조형 혼합 -->
+      <section id="tab-shape-pattern" class="dock-panel">
+        <div class="panel-grid-4">
           <div class="control-box">
-            <label>렌더링 상태</label>
-            <div id="exportStatusText" class="status-text">대기 중 (브라우저 내장 코덱으로 오디오+영상 동시 인코딩)</div>
+            <strong>1) Shape 에셋 (img/ 폴더)</strong>
+            <select id="shapeSelect" class="select-control full-w">
+              <option value="auto">✨ 가사·자모 자동 매칭</option>
+            </select>
+            <label class="btn btn-sm" for="customShapeUpload">
+              <span>+ 로컬 Shape 이미지 추가</span>
+              <input type="file" id="customShapeUpload" accept="image/*" hidden />
+            </label>
+            <label>Shape 반영 비중: <span id="shapeWeightVal">65</span>%
+              <input type="range" id="shapeWeightRange" min="0" max="100" value="65" />
+            </label>
+          </div>
+
+          <div class="control-box">
+            <strong>2) 패턴 에셋 (Turbo Z Image 패턴)</strong>
+            <select id="patternSelect" class="select-control full-w">
+              <option value="auto">✨ 자동 패턴 매칭</option>
+              <option value="none">패턴 없음</option>
+            </select>
+            <label class="btn btn-sm" for="customPatternUpload">
+              <span>+ 로컬 패턴 이미지 추가</span>
+              <input type="file" id="customPatternUpload" accept="image/*" hidden />
+            </label>
+            <label>패턴 투명도: <span id="patternOpacityVal">28</span>% / 타일 크기: <span id="patternScaleVal">1.0</span>x
+              <div class="inline-controls">
+                <input type="range" id="patternOpacityRange" min="0" max="100" value="28" />
+                <input type="range" id="patternScaleRange" min="0.3" max="3.0" step="0.1" value="1.0" />
+              </div>
+            </label>
+          </div>
+
+          <div class="control-box">
+            <strong>3) 한글 자음·모음 기하학 조형</strong>
+            <label>자음·모음 조형 비중: <span id="jamoWeightVal">55</span>%
+              <input type="range" id="jamoWeightRange" min="0" max="100" value="55" />
+            </label>
+            <label>자모 배치 방식:
+              <select id="jamoLayoutSelect" class="select-control full-w">
+                <option value="radial_ring">방사형 원형 궤도 배치</option>
+                <option value="axis_split">모음 축 분할 대칭 배치</option>
+                <option value="orbit_constellation">기하학 별자리 교차 배치</option>
+              </select>
+            </label>
+            <label>자모 선 굵기: <span id="jamoStrokeVal">2.0</span>px
+              <input type="range" id="jamoStrokeRange" min="0.5" max="6.0" step="0.25" value="2.0" />
+            </label>
+          </div>
+
+          <div class="control-box">
+            <strong>4) 기하학 골격 & 여백 비율</strong>
+            <label>대칭 각수: <span id="symmetryVal">12</span>각 / 레이어: <span id="layersVal">5</span>겹
+              <div class="inline-controls">
+                <input type="range" id="symmetryRange" min="4" max="24" step="2" value="12" />
+                <input type="range" id="layersRange" min="2" max="9" step="1" value="5" />
+              </div>
+            </label>
+            <label>꽃잎/다각형 곡률: <span id="petalCurveVal">0.60</span>
+              <input type="range" id="petalCurveRange" min="0.1" max="1.2" step="0.05" value="0.60" />
+            </label>
+            <label>자막 안전 여백 비율: <span id="safeMarginRatioVal">24</span>%
+              <input type="range" id="safeMarginRatioRange" min="10" max="45" value="24" />
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <!-- 탭 3: 전개 모드 (하나 만들기 / 무한 생성 / 무한 소멸) -->
+      <section id="tab-flow-mode" class="dock-panel">
+        <div class="panel-grid-3">
+          <div class="control-box">
+            <strong>전개 모드 선택 (자동 vs 수동)</strong>
+            <div class="segmented-group full-w" id="flowModePolicyGroup">
+              <button class="seg-btn active" data-policy="auto">✨ 노래 분위기 자동</button>
+              <button class="seg-btn" data-policy="single">◉ 하나 만들기</button>
+              <button class="seg-btn" data-policy="expand">✺ 무한 생성</button>
+              <button class="seg-btn" data-policy="vanish">◎ 무한 소멸</button>
+            </div>
+            <label class="mt-6"><input type="checkbox" id="sceneOverrideChk" /> 현재 재생 중인 컷(Scene)만 수동 고정</label>
+            <small>자동 모드에서는 구간 에너지와 가사 흐름을 읽어 3가지 모드를 자동 전환합니다.</small>
+          </div>
+
+          <div class="control-box">
+            <strong>확산 / 수렴 물리 파라미터</strong>
+            <label>전개 속도 (확산·수렴 속도): <span id="flowSpeedVal">1.0</span>x
+              <input type="range" id="flowSpeedRange" min="0.2" max="3.0" step="0.1" value="1.0" />
+            </label>
+            <label>생성/소멸 파동 간격: <span id="spawnIntervalVal">0.65</span>초
+              <input type="range" id="spawnIntervalRange" min="0.2" max="2.0" step="0.05" value="0.65" />
+            </label>
+            <label>소용돌이 회전 비틀림(Twist): <span id="spiralTwistVal">0.35</span>
+              <input type="range" id="spiralTwistRange" min="0" max="1.5" step="0.05" value="0.35" />
+            </label>
+          </div>
+
+          <div class="control-box">
+            <strong>모드별 시각 가이드</strong>
+            <div class="info-list">
+              <div><strong>◉ 하나 만들기:</strong> 중심에서 하나의 완성된 조형이 음악에 맞춰 호흡·맥동</div>
+              <div><strong>✺ 무한 생성:</strong> 중앙 코어에서 새 레이어가 끊임없이 태어나 외곽으로 확산</div>
+              <div><strong>◎ 무한 소멸:</strong> 외곽에서 발생한 문양이 소용돌이치며 중앙 소실점으로 수렴·소멸</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 탭 4: 예술 채색 (그라디언트 그래프 & 다중 노이즈) -->
+      <section id="tab-coloring" class="dock-panel">
+        <div class="panel-grid-3">
+          <div class="control-box">
+            <div class="box-header">
+              <strong>그라디언트 그래프 편집기</strong>
+              <select id="colorThemePresetSelect" class="select-control">
+                <option value="auto">✨ 가사 정서 자동</option>
+                <option value="sumi_gold">🖌️ 수묵 & 금박 포인트</option>
+                <option value="pastel_mist">🌸 파스텔 수채 안개</option>
+                <option value="cinnabar_ink">🏮 먹빛 & 주홍(Cinnabar)</option>
+                <option value="midnight_brass">🌌 심야 인디고 & 황동</option>
+              </select>
+            </div>
+            <!-- 그라디언트 바 및 4개 스톱 조절 -->
+            <div id="gradientPreviewBar" class="gradient-preview-bar"></div>
+            <div class="gradient-stops-grid">
+              <div class="stop-item">
+                <span>0%</span>
+                <input type="color" id="gradColor0" value="#121620" />
+                <input type="range" id="gradPos0" min="0" max="30" value="0" />
+              </div>
+              <div class="stop-item">
+                <span>중간1</span>
+                <input type="color" id="gradColor1" value="#2b3648" />
+                <input type="range" id="gradPos1" min="15" max="60" value="38" />
+              </div>
+              <div class="stop-item">
+                <span>중간2</span>
+                <input type="color" id="gradColor2" value="#c86d51" />
+                <input type="range" id="gradPos2" min="45" max="88" value="72" />
+              </div>
+              <div class="stop-item">
+                <span>100%</span>
+                <input type="color" id="gradColor3" value="#f2ede4" />
+                <input type="range" id="gradPos3" min="75" max="100" value="100" />
+              </div>
+            </div>
+            <div class="inline-controls">
+              <label>유형:
+                <select id="gradientTypeSelect" class="select-control">
+                  <option value="radial" selected>방사형 (Radial)</option>
+                  <option value="linear">선형 (Linear)</option>
+                </select>
+              </label>
+              <label>보간 곡선:
+                <select id="gradientCurveSelect" class="select-control">
+                  <option value="smooth" selected>부드러운 S커브</option>
+                  <option value="linear">선형 보간</option>
+                  <option value="vivid">중간 강조형</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div class="control-box">
+            <strong>다중 노이즈 질감 레이어 (회화적 밀도)</strong>
+            <label>필름 그레인 (Film Grain): <span id="noiseGrainVal">22</span>%
+              <input type="range" id="noiseGrainRange" min="0" max="80" value="22" />
+            </label>
+            <label>유기적 흐름 노이즈 (Organic Flow): <span id="noiseOrganicVal">28</span>%
+              <input type="range" id="noiseOrganicRange" min="0" max="80" value="28" />
+            </label>
+            <label>한지·캔버스 섬유결 (Paper Fiber): <span id="noisePaperVal">18</span>%
+              <input type="range" id="noisePaperRange" min="0" max="80" value="18" />
+            </label>
+            <label>노이즈 입자 크기: <span id="noiseScaleVal">1.2</span>x / 흐름 속도: <span id="noiseSpeedVal">0.4</span>
+              <div class="inline-controls">
+                <input type="range" id="noiseScaleRange" min="0.5" max="3.0" step="0.1" value="1.2" />
+                <input type="range" id="noiseSpeedRange" min="0" max="2.0" step="0.1" value="0.4" />
+              </div>
+            </label>
+          </div>
+
+          <div class="control-box">
+            <strong>색채 & 잔상 회화 효과</strong>
+            <label>수묵 번짐(프레임 잔상 깊이): <span id="inkTrailVal">24</span>%
+              <input type="range" id="inkTrailRange" min="5" max="85" value="24" />
+            </label>
+            <label>음악 중음→그라디언트 이동 반응: <span id="audioColorShiftVal">15</span>%
+              <input type="range" id="audioColorShiftRange" min="0" max="50" value="15" />
+            </label>
+            <label>자막 가독성 자동 대비 보정:
+              <input type="checkbox" id="autoSubtitleContrastChk" checked /> 활성화
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <!-- 탭 5: 음악 동조 매트릭스 -->
+      <section id="tab-audio-sync" class="dock-panel">
+        <div class="panel-grid-4">
+          <div class="control-box">
+            <strong>저음 (Bass) 동조</strong>
+            <label>민감도(Gain): <span id="bassGainVal">1.4</span>x
+              <input type="range" id="bassGainRange" min="0" max="3.0" step="0.1" value="1.4" />
+            </label>
+            <label>임계값(Threshold): <span id="bassThreshVal">0.20</span>
+              <input type="range" id="bassThreshRange" min="0" max="0.8" step="0.05" value="0.20" />
+            </label>
+            <small>반경 팽창 및 중심 코어 명암 대비에 연결됩니다.</small>
+          </div>
+
+          <div class="control-box">
+            <strong>중음 (Mid / 보컬) 동조</strong>
+            <label>민감도(Gain): <span id="midGainVal">1.1</span>x
+              <input type="range" id="midGainRange" min="0" max="3.0" step="0.1" value="1.1" />
+            </label>
+            <label>스무딩(부드러움): <span id="midSmoothVal">0.82</span>
+              <input type="range" id="midSmoothRange" min="0.1" max="0.95" step="0.05" value="0.82" />
+            </label>
+            <small>꽃잎 개화 각도, 층별 회전 속도, 그라디언트 이동을 제어합니다.</small>
+          </div>
+
+          <div class="control-box">
+            <strong>고음 (Treble) 동조</strong>
+            <label>민감도(Gain): <span id="trebleGainVal">1.3</span>x
+              <input type="range" id="trebleGainRange" min="0" max="3.0" step="0.1" value="1.3" />
+            </label>
+            <label>입자/세공 방출량: <span id="trebleParticleVal">1.2</span>x
+              <input type="range" id="trebleParticleRange" min="0" max="3.0" step="0.1" value="1.2" />
+            </label>
+            <small>외곽 기하학 세공선, 패턴 명멸, 이슬/먹물 입자를 생성합니다.</small>
+          </div>
+
+          <div class="control-box">
+            <strong>비트 충격 (Beat Kick) 동조</strong>
+            <label>충격파 강도: <span id="beatGainVal">1.2</span>x
+              <input type="range" id="beatGainRange" min="0" max="2.5" step="0.1" value="1.2" />
+            </label>
+            <label><input type="checkbox" id="beatSpawnLayerChk" checked /> 비트마다 무한생성/소멸 레이어 즉시 방출</label>
+            <label><input type="checkbox" id="beatCharPulseChk" checked /> 비트에 맞춰 현재 글자 자막 스케일 강조</label>
+          </div>
+        </div>
+      </section>
+
+      <!-- 탭 6: Z-Image Turbo 프롬프트 & 출력 -->
+      <section id="tab-zimage" class="dock-panel">
+        <div class="panel-grid-3">
+          <div class="control-box">
+            <strong>Z-Image Turbo 스타일 락 (고정 프롬프트)</strong>
+            <input type="text" id="styleLockPositiveInput" class="text-input" value="minimalist geometric still, clean vector primitives, architectural negative space, fine art composition" />
+            <input type="text" id="styleLockNegativeInput" class="text-input" value="organic photo, 3d render, messy texture, chaotic clutter, embedded text, watermark" />
+            <div class="inline-controls">
+              <label>기준 시드: <input type="number" id="seedBaseInput" class="num-input" value="482910" /></label>
+              <button id="copyScenePromptBtn" class="btn btn-sm btn-primary">현재 컷 프롬프트 복사</button>
+            </div>
+          </div>
+
+          <div class="control-box">
+            <strong>현재 장면 자동 조립 프롬프트 미리보기</strong>
+            <textarea id="generatedPromptPreview" rows="4" readonly></textarea>
+          </div>
+
+          <div class="control-box">
+            <strong>영상 렌더링 & 프리셋 브라우저 저장</strong>
+            <div class="inline-controls">
+              <select id="fpsSelect" class="select-control">
+                <option value="30">30 FPS</option>
+                <option value="60" selected>60 FPS</option>
+              </select>
+              <select id="qualitySelect" class="select-control">
+                <option value="8000000">8 Mbps</option>
+                <option value="14000000" selected>14 Mbps (고화질)</option>
+              </select>
+              <label><input type="checkbox" id="recordFromStartChk" checked /> 처음부터 자동 녹화</label>
+            </div>
+            <div class="inline-controls mt-6">
+              <button id="saveLocalPresetBtn" class="btn btn-sm">브라우저에 설정 저장</button>
+              <button id="resetPresetBtn" class="btn btn-sm">초기값 복원</button>
+            </div>
+            <div id="exportStatusText" class="status-text">대기 중 (설정 자동 연동 완료)</div>
           </div>
         </div>
       </section>
     </div>
   </footer>
 
-  <!-- 기능별 분리된 6개의 JS 모듈 순차 로드 (로컬 file:// 환경 완벽 호환) -->
+  <!-- 기능별 분리된 JS 모듈 순차 로드 (로컬 file:// 및 GitHub Pages 하위폴더 완벽 호환) -->
   <script src="js/audioAnalyzer.js"></script>
   <script src="js/lyricsAnalyzer.js"></script>
+  <script src="js/formAndColorPlanner.js"></script>
+  <script src="js/zImagePromptBuilder.js"></script>
   <script src="js/mandalaShapeConfig.js"></script>
   <script src="js/musicMandalaMapper.js"></script>
   <script src="js/mandalaGenerator.js"></script>
