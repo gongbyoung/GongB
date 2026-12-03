@@ -262,7 +262,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('exportJsonBtn').addEventListener('click', () => {
     const pkg = promptBuilder.exportProjectPackage(
       {
-        version: '5.0',
+        version: '6.0',
         resolution: shapeConfig.getCanvasDimensions(),
         title: document.getElementById('trackTitle').textContent,
         aspectRatio: shapeConfig.aspectRatio,
@@ -406,7 +406,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
   document.getElementById('safeMarginZoneSelect').addEventListener('change', e => shapeConfig.safeMarginZone = e.target.value);
 
-  // --- 스튜디오: 자모 동기화 · 예술 변형 · 그림자 · 자체 회전 ---
   document.getElementById('jamoSyncTargetSelect').addEventListener('change', e => shapeConfig.jamoSyncTarget = e.target.value);
   document.getElementById('jamoArtStyleSelect').addEventListener('change', e => shapeConfig.jamoArtStyle = e.target.value);
   document.getElementById('jamoDeformRange').addEventListener('input', e => {
