@@ -5,7 +5,7 @@ window.MandalaApp = window.MandalaApp || {};
 
 class MandalaShapeConfig {
   constructor() {
-    this.storageKey = 'mandala_studio_v6_fhd_preset';
+    this.storageKey = 'mandala_studio_v7_3d_modular_preset';
     this.resetToDefaults();
     this.loadFromLocalStorage();
   }
@@ -15,7 +15,7 @@ class MandalaShapeConfig {
 
     // Shape & 패턴 + 감마/대비 세선화 필터
     this.shapeSelection = 'auto';
-    this.shapeWeight = 0.75;
+    this.shapeWeight = 0.65;
     this.shapeScale = 1.0;
     this.shapeBlendMode = 'screen';
     this.shapeGamma = 1.35;
@@ -27,13 +27,13 @@ class MandalaShapeConfig {
     this.patternScale = 1.0;
     this.patternGamma = 1.55;
 
-    // 아티스트 자모 (만다라와 조화되는 보조·장식 레이어로 밸런스 조정)
+    // 아티스트 자모 (3D 만다라 구조와 어우러지는 보조·장식 레이어)
     this.jamoSyncTarget = 'active_char_first';
     this.jamoArtStyle = 'seal_abstract';
     this.jamoDeformAmount = 0.50;
     this.jamoShadowBlur = 12;
-    this.jamoWeight = 0.38;
-    this.jamoScale = 0.72;
+    this.jamoWeight = 0.35;
+    this.jamoScale = 0.70;
     this.jamoStrokeWidth = 1.4;
     this.jamoDoubleOffset = 4;
 
@@ -45,12 +45,14 @@ class MandalaShapeConfig {
     this.jamoCount = 8;
     this.jamoRandomSeed = 17;
 
-    // 다중 쉐이프 만다라 골격 (기본값: multi_mandala_mix, 5겹, 선명도 85%)
-    this.skeletonStyle = 'multi_mandala_mix';
-    this.skeletonOpacity = 0.85;
+    // 3D 입체 셰이딩 & 성전 만다라 링 설정 (v10 융합 핵심)
+    this.skeletonStyle = 'sacred_3d_temple';
+    this.depth3D = 0.80;
+    this.tilt3D = 0.35;
+    this.skeletonOpacity = 0.92;
     this.symmetry = 12;
-    this.layers = 5;
-    this.petalCurvature = 0.65;
+    this.layers = 6;
+    this.petalCurvature = 0.68;
     this.safeMarginZone = 'bottom';
     this.safeMarginRatio = 0.24;
     this.showSafeZoneGuide = true;

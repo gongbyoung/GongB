@@ -262,7 +262,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('exportJsonBtn').addEventListener('click', () => {
     const pkg = promptBuilder.exportProjectPackage(
       {
-        version: '6.0',
+        version: '7.0',
         resolution: shapeConfig.getCanvasDimensions(),
         title: document.getElementById('trackTitle').textContent,
         aspectRatio: shapeConfig.aspectRatio,
@@ -350,7 +350,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('backToStageBtn').addEventListener('click', closeStudioFullscreen);
   document.getElementById('saveStudioPresetBtn').addEventListener('click', () => {
     if (shapeConfig.saveToLocalStorage()) {
-      alert('조형·자모·패턴 설정이 브라우저에 저장되었습니다!');
+      alert('3D 조형·자모·패턴 설정이 브라우저에 저장되었습니다!');
     }
   });
 
@@ -506,7 +506,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('patternScaleVal').textContent = e.target.value;
   });
 
+  // 3D 입체 셰이딩 & 성전 만다라 컨트롤 바인딩
   document.getElementById('skeletonStyleSelect').addEventListener('change', e => shapeConfig.skeletonStyle = e.target.value);
+  document.getElementById('depth3DRange').addEventListener('input', e => {
+    shapeConfig.depth3D = parseInt(e.target.value, 10) / 100;
+    document.getElementById('depth3DVal').textContent = shapeConfig.depth3D.toFixed(2);
+  });
+  document.getElementById('tilt3DRange').addEventListener('input', e => {
+    shapeConfig.tilt3D = parseInt(e.target.value, 10) / 100;
+    document.getElementById('tilt3DVal').textContent = shapeConfig.tilt3D.toFixed(2);
+  });
   document.getElementById('skeletonOpacityRange').addEventListener('input', e => {
     shapeConfig.skeletonOpacity = parseInt(e.target.value, 10) / 100;
     document.getElementById('skeletonOpacityVal').textContent = e.target.value;

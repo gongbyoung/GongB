@@ -1,8 +1,9 @@
 /**
  * [모듈 7] js/mandalaGenerator.js
- * 역할: 여러 종류의 기하학 쉐이프(연꽃 꽃잎, 다이아몬드/마름모, 정다각형, 동심 링, 방사형 꼭짓점)가
- *       겹겹이 대칭 구조를 이루는 '만다라'를 주축으로 렌더링하고, 무한 생성/소멸 시에도
- *       만다라 쉐이프 레이어들이 함께 생성·소멸하며 자음은 그 구조 속에 조화롭게 배치합니다.
+ * 역할: v10의 3D 입체 셰이딩(법선 방향 하이라이트·그림자·Z축 시차·원근 틸트)과
+ *       풍부한 만다라 링(연꽃잎 petal, 사각 관문 gate, 구슬 링 beads, 가리비 scallop, 불꽃 flame,
+ *       다이아몬드 diamond, 별 star, 물결 wave, 삼각 성전 tri, 중심 로제트 center)을
+ *       기존 모듈형 파이프라인(GitHub Shape/패턴 감마 보정 + 아티스트 자모 + 3모드 전개 + 자막)에 융합합니다.
  */
 window.MandalaApp = window.MandalaApp || {};
 
@@ -76,6 +77,41 @@ class MandalaGenerator {
     }
 
     return { grainCanvas, orgCanvas, paperCanvas };
+  }
+
+  _shadeColor(hexOrRgb, deltaL = 0) {
+    if (!hexOrRgb) return '#ffffff';
+    let r = 255, g = 255, b = 255;
+    if (hexOrRgb.startsWith('#')) {
+      const clean = hexOrRgb.replace('#', '');
+      const num = parseInt(clean, 16);
+      r = (num >> 16) & 255;
+      g = (num >> 8) & 255;
+      b = num & 255;
+    }
+    const amt = Math.round(deltaL * 2.55);
+    r = Math.max(0, Math.min(255, r + amt));
+    g = Math.max(0, Math.min(255, g + amt));
+    b = Math.max(0, Math.min(255, b + amt));
+    return `rgb(${r}, ${g}, ${b})`;
+  }
+
+  _paint3D(ctx, baseHex, rimHex, alpha, lineWidth, lightFactor, zElev, depth3D) {
+    const zBias = (zElev - 0.5) * 18 * depth3D;
+    const shaded = this._shadeColor(baseHex, lightFactor * 22 * depth3D + zBias);
+
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+    ctx.fillStyle = shaded;
+    ctx.fill();
+
+    if (lineWidth > 0) {
+      ctx.strokeStyle = this._shadeColor(rimHex || '#ffffff', 16 * depth3D);
+      ctx.lineWidth = lineWidth;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   _getGammaAdjustedImage(assetId, img, gamma = 1.0, contrast = 1.0) {
@@ -154,7 +190,7 @@ class MandalaGenerator {
 
     const usableHeight = (!isSubtitleHidden && shapeConfig.safeMarginZone === 'center') ? height * 0.72 : (height - marginPx);
     const minDim = Math.min(width, usableHeight);
-    const baseMaxRadius = minDim * 0.43 * mappedParams.radiusScale;
+    const baseMaxRadius = minDim * 0.44 * mappedParams.radiusScale;
 
     this._renderGradientBackground(ctx, width, height, cx, cy, baseMaxRadius, shapeConfig, mappedParams, isStudioPreview);
 
@@ -272,23 +308,20 @@ class MandalaGenerator {
       return;
     }
 
-    // 무한 생성(expand) & 무한 소멸(vanish):
-    // 블랙홀 중심만 남기지 않고, 여러 겹의 대칭 만다라 쉐이프 파동이 함께 생성·확산/수렴하도록 구성
     this.spawnTimer += dt * shapeConfig.flowSpeed;
     const beatTrigger = musicMapper.syncConfig.beatSpawnLayer && mappedParams.isBeatTriggered && this.spawnTimer > shapeConfig.spawnInterval * 0.45;
 
     if (this.spawnTimer >= shapeConfig.spawnInterval || beatTrigger) {
       this.spawnTimer = 0;
-      if (this.dynamicRings.length > 8) this.dynamicRings.shift();
+      if (this.dynamicRings.length > 7) this.dynamicRings.shift();
       this.dynamicRings.push({
         progress: 0,
-        seedAngle: mappedParams.rotationAngle,
-        variantIndex: this.dynamicRings.length
+        seedAngle: mappedParams.rotationAngle
       });
     }
 
-    // 중심 만다라 본체(확산/소멸과 함께 숨 쉬는 만다라 구조)
-    this._drawCompositeMandalaUnit(ctx, cx, cy, baseMaxRadius * 0.78, 0.85, 0.85, mappedParams.rotationAngle, shapeConfig, mappedParams, lyricData, plan, planner, paletteColors, true);
+    // 중심 3D 만다라 본체
+    this._drawCompositeMandalaUnit(ctx, cx, cy, baseMaxRadius * 0.80, 0.85, 0.90, mappedParams.rotationAngle, shapeConfig, mappedParams, lyricData, plan, planner, paletteColors, true);
 
     for (let i = this.dynamicRings.length - 1; i >= 0; i--) {
       const ring = this.dynamicRings[i];
@@ -301,17 +334,16 @@ class MandalaGenerator {
 
       let scaleFactor, alpha, twist;
       if (flowMode === 'expand') {
-        scaleFactor = 0.22 + Math.pow(ring.progress, 0.85) * 1.35;
-        alpha = Math.sin(ring.progress * Math.PI) * 0.78;
+        scaleFactor = 0.22 + Math.pow(ring.progress, 0.85) * 1.38;
+        alpha = Math.sin(ring.progress * Math.PI) * 0.82;
         twist = ring.seedAngle + ring.progress * shapeConfig.spiralTwist * 1.4;
       } else {
         const inv = 1.0 - ring.progress;
         scaleFactor = 0.16 + Math.pow(inv, 1.05) * 1.38;
-        alpha = Math.sin(ring.progress * Math.PI) * 0.82;
+        alpha = Math.sin(ring.progress * Math.PI) * 0.85;
         twist = ring.seedAngle - ring.progress * shapeConfig.spiralTwist * 1.4;
       }
 
-      // 파동 레이어에는 쉐이프 만다라와 조화로운 자모만 함께 이동
       this._drawCompositeMandalaUnit(
         ctx, cx, cy,
         baseMaxRadius * scaleFactor,
@@ -325,16 +357,37 @@ class MandalaGenerator {
   }
 
   /**
-   * 다층 쉐이프 만다라(연꽃 꽃잎 + 다이아몬드/마름모 + 정다각형 + 동심 궤도 링 + img Shape) + 자음 조화 렌더링
+   * 3D 입체 셰이딩 + Z고도 시차 + 원근 틸트가 결합된 다층 성전 만다라 유닛 렌더링
    */
   _drawCompositeMandalaUnit(ctx, cx, cy, radius, scaleRatio, alpha, rotation, shapeConfig, mappedParams, lyricData, plan, planner, paletteColors, includeJamo = true) {
     if (radius < 6 || alpha <= 0.01) return;
 
+    const depth3D = shapeConfig.depth3D ?? 0.80;
+    const tilt3D = shapeConfig.tilt3D ?? 0.35;
+
+    // 3D 원근 틸트 비율
+    const tiltX = 1.0 - tilt3D * 0.18 * Math.abs(Math.sin(this.timeElapsed * 0.42));
+    const tiltY = 1.0 - tilt3D * 0.14 * Math.abs(Math.cos(this.timeElapsed * 0.35));
+
     ctx.save();
     ctx.translate(cx, cy);
+    ctx.scale(tiltX, tiltY);
     ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
 
-    // 1. 만다라 기하학 쉐이프 레이어들 (가장 먼저 탄탄한 만다라 골격 형성)
+    const rimHex = paletteColors[3] || '#f8fafc';
+
+    // 3D 기단 입체 섀도우 원반
+    if (depth3D > 0.05 && shapeConfig.skeletonStyle !== 'none') {
+      ctx.save();
+      ctx.globalAlpha *= 0.42 * depth3D;
+      ctx.beginPath();
+      ctx.arc(4 * depth3D, 10 * depth3D, radius * 1.01, 0, Math.PI * 2);
+      ctx.fillStyle = '#03050a';
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 1. 3D 성전 만다라 다층 링 골격
     if (shapeConfig.skeletonStyle !== 'none' && shapeConfig.skeletonOpacity > 0.01) {
       const sym = shapeConfig.symmetry;
       const layers = shapeConfig.layers;
@@ -344,39 +397,52 @@ class MandalaGenerator {
 
       for (let l = layers; l >= 1; l--) {
         const ratio = l / layers;
-        const r = radius * (0.24 + ratio * 0.76);
+        const rOut = radius * (0.24 + ratio * 0.76);
+        const rIn = radius * (0.24 + ((l - 1) / layers) * 0.72);
+        const zElev = Math.max(0.1, Math.min(1.0, 0.25 + (1 - ratio) * 0.75));
         const dir = l % 2 === 0 ? 1 : -1;
-        const colorHex = paletteColors[l % paletteColors.length] || '#e2e8f0';
+
+        const baseHex = paletteColors[l % paletteColors.length] || '#2b3648';
         const accentHex = paletteColors[(l + 2) % paletteColors.length] || '#c86d51';
 
+        // Z고도 시차 이동 (높은 층이 광원 쪽으로 돌출)
+        const zShift = (zElev - 0.5) * 14 * depth3D;
+
         ctx.save();
+        ctx.translate(-zShift * 0.4, -zShift * 0.65);
         ctx.rotate(rotation * dir * (0.65 + (layers - l) * 0.08));
 
-        // 다중 쉐이프 모드일 경우 층마다 서로 다른 쉐이프(연꽃 꽃잎 / 다이아몬드 / 다각형 / 궤도 링)를 번갈아 생성
-        let layerShapeType = shapeConfig.skeletonStyle;
-        if (shapeConfig.skeletonStyle === 'multi_mandala_mix') {
+        // 스타일에 따른 층별 3D 링 타입 결정
+        let ringType = shapeConfig.skeletonStyle;
+        if (shapeConfig.skeletonStyle === 'sacred_3d_temple') {
+          // v10 성전 만다라 조합: 외곽 불꽃/연꽃 -> 사각 관문(gate) -> 구슬(beads) -> 가리비/다이아 -> 별/꽃잎
+          const templeOrder = ['lotus_petal', 'gate_3d', 'beads_3d', 'diamond_mandala', 'scallop_3d', 'flame_3d'];
+          ringType = templeOrder[(layers - l) % templeOrder.length];
+        } else if (shapeConfig.skeletonStyle === 'multi_mandala_mix') {
           const cycle = ['lotus_petal', 'diamond_mandala', 'arch_polygon', 'concentric_rings'];
-          layerShapeType = cycle[(l - 1) % cycle.length];
+          ringType = cycle[(l - 1) % cycle.length];
         }
 
-        this._drawMandalaShapeLayer(
+        this._draw3DMandalaRing(
           ctx,
-          layerShapeType,
+          ringType,
           sym,
-          r,
-          r * 0.34,
+          rIn,
+          rOut,
           shapeConfig.petalCurvature * mappedParams.petalBloom,
-          colorHex,
+          baseHex,
           accentHex,
+          rimHex,
           mappedParams.filigreeIntensity,
-          l
+          zElev,
+          depth3D
         );
         ctx.restore();
       }
       ctx.restore();
     }
 
-    // 2. img/ 폴더 Shape 에셋 렌더링 (만다라 쉐이프와 겹쳐 복합 문양 구성)
+    // 2. GitHub img/ 폴더 Shape 에셋 렌더링
     if (plan && plan.selectedShape && shapeConfig.shapeWeight > 0.02) {
       const rawShapeImg = planner.loadedImages.get(plan.selectedShape.id);
       if (rawShapeImg) {
@@ -396,8 +462,10 @@ class MandalaGenerator {
       }
     }
 
-    // 3. 만다라 중심 로제트 장식
-    this._drawMandalaCenterRosette(ctx, radius * 0.18, paletteColors[3] || '#f8fafc', paletteColors[2] || '#c86d51', rotation);
+    // 3. 3D 만다라 중심 로제트 & 삼각 성전 코어
+    if (shapeConfig.skeletonStyle !== 'none') {
+      this._draw3DCenterTempleCore(ctx, radius * 0.22, paletteColors, rimHex, rotation, depth3D);
+    }
 
     // 4. 현재 자막/음절과 일치하는 아티스트 자모 (만다라 구조 안에 조화롭게 배치)
     if (includeJamo && plan && plan.jamoProfile && shapeConfig.jamoWeight > 0.02) {
@@ -407,118 +475,240 @@ class MandalaGenerator {
     ctx.restore();
   }
 
-  _drawMandalaShapeLayer(ctx, shapeType, symmetry, radius, innerRadius, curve, colorHex, accentHex, filigree, layerIndex) {
+  _draw3DMandalaRing(ctx, ringType, symmetry, rIn, rOut, curve, baseHex, accentHex, rimHex, filigree, zElev, depth3D) {
     const step = (Math.PI * 2) / symmetry;
+    const rm = (rIn + rOut) / 2;
+    const band = Math.max(8, rOut - rIn);
 
-    if (shapeType === 'concentric_rings') {
-      // 동심 궤도 링 + 대칭 꼭짓점 마커
+    if (ringType === 'gate_3d') {
+      // v10 사각 관문(Palace Gate) 3D 구조
+      const s = rOut / Math.SQRT2 * 0.94;
+      const gStep = s * 0.09;
+      const ws = [0.40 * s, 0.29 * s, 0.17 * s];
+
       ctx.beginPath();
-      ctx.arc(0, 0, radius, 0, Math.PI * 2);
-      ctx.strokeStyle = this._withAlpha(colorHex, 0.72);
-      ctx.lineWidth = 1.4;
+      ctx.rect(-s, -s, 2 * s, 2 * s);
+      ctx.rect(-s * 0.88, -s * 0.88, s * 1.76, s * 1.76);
+      ctx.save();
+      ctx.fillStyle = this._shadeColor(baseHex, 14 * depth3D);
+      ctx.globalAlpha = 0.88;
+      ctx.fill('evenodd');
+      ctx.strokeStyle = rimHex;
+      ctx.lineWidth = 1.2;
       ctx.stroke();
+      ctx.restore();
 
-      for (let i = 0; i < symmetry; i++) {
-        const a = i * step;
-        ctx.beginPath();
-        ctx.arc(Math.cos(a) * radius, Math.sin(a) * radius, 2.5 + filigree * 1.2, 0, Math.PI * 2);
-        ctx.fillStyle = this._withAlpha(accentHex, 0.85);
-        ctx.fill();
-      }
-      return;
-    }
-
-    if (shapeType === 'arch_polygon') {
-      // 만다라 정다각형 프레임 + 내부 방사형 연결선
-      ctx.beginPath();
-      for (let i = 0; i <= symmetry; i++) {
-        const a = i * step;
-        const px = Math.cos(a) * radius;
-        const py = Math.sin(a) * radius;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.closePath();
-      ctx.strokeStyle = this._withAlpha(colorHex, 0.75);
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-      return;
-    }
-
-    if (shapeType === 'diamond_mandala') {
-      // 대칭 마름모/다이아몬드 쉐이프 고리
-      const midR = innerRadius + (radius - innerRadius) * 0.55;
-      const halfAngle = step * 0.34 * Math.max(0.4, Math.min(1.1, curve));
-
-      for (let i = 0; i < symmetry; i++) {
+      for (let k = 0; k < 4; k++) {
+        const sideLight = Math.cos(k * Math.PI / 2 + 0.8);
         ctx.save();
-        ctx.rotate(i * step);
-
-        ctx.beginPath();
-        ctx.moveTo(innerRadius * 0.75, 0);
-        ctx.lineTo(Math.cos(-halfAngle) * midR, Math.sin(-halfAngle) * midR);
-        ctx.lineTo(radius, 0);
-        ctx.lineTo(Math.cos(halfAngle) * midR, Math.sin(halfAngle) * midR);
-        ctx.closePath();
-
-        ctx.fillStyle = this._withAlpha(accentHex, 0.14);
-        ctx.fill();
-        ctx.strokeStyle = this._withAlpha(colorHex, 0.72);
-        ctx.lineWidth = 1.3;
-        ctx.stroke();
+        ctx.rotate(k * Math.PI / 2);
+        for (let j = 0; j < 3; j++) {
+          ctx.beginPath();
+          ctx.rect(s + j * gStep - 1, -ws[j], gStep + 1, 2 * ws[j]);
+          this._paint3D(ctx, j % 2 === 0 ? accentHex : baseHex, rimHex, 0.9, 0.9, sideLight - j * 0.15, zElev, depth3D);
+        }
         ctx.restore();
       }
       return;
     }
 
-    // 기본/연꽃 꽃잎 쉐이프 (lotus_petal)
-    const spread = step * 0.45 * curve;
-    const ctrlR = innerRadius + (radius - innerRadius) * 0.58;
-
-    for (let i = 0; i < symmetry; i++) {
-      ctx.save();
-      ctx.rotate(i * step);
-
+    if (ringType === 'beads_3d') {
+      // v10 입체 구슬(Beads) 링
+      const count = symmetry * 3;
       ctx.beginPath();
-      ctx.moveTo(innerRadius * 0.72, 0);
-      ctx.quadraticCurveTo(Math.cos(-spread) * ctrlR, Math.sin(-spread) * ctrlR, radius, 0);
-      ctx.quadraticCurveTo(Math.cos(spread) * ctrlR, Math.sin(spread) * ctrlR, innerRadius * 0.72, 0);
-      ctx.closePath();
+      ctx.arc(0, 0, rm, 0, Math.PI * 2);
+      ctx.strokeStyle = this._withAlpha(rimHex, 0.45);
+      ctx.lineWidth = 0.9;
+      ctx.stroke();
 
-      const grad = ctx.createRadialGradient(innerRadius * 0.5, 0, 1, radius * 0.6, 0, radius);
-      grad.addColorStop(0, this._withAlpha(colorHex, 0.25));
-      grad.addColorStop(0.75, this._withAlpha(colorHex, 0.08));
-      grad.addColorStop(1, this._withAlpha(colorHex, 0.01));
-      ctx.fillStyle = grad;
-      ctx.fill();
+      for (let i = 0; i < count; i++) {
+        const a = i * (Math.PI * 2) / count;
+        const lf = Math.cos(a + 0.8);
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * rm, Math.sin(a) * rm, Math.max(2.5, band * 0.24), 0, Math.PI * 2);
+        this._paint3D(ctx, i % 2 === 0 ? rimHex : accentHex, rimHex, 0.92, 0.7, lf, zElev + 0.15, depth3D);
+      }
+      return;
+    }
 
-      ctx.strokeStyle = this._withAlpha(colorHex, 0.68);
+    if (ringType === 'scallop_3d') {
+      // v10 가리비 물결(Scallop) 3D 아치 링
+      const count = symmetry * 2;
+      const aStep = (Math.PI * 2) / count;
+      const ctrl = 2 * rOut - rIn;
+      for (let i = 0; i < count; i++) {
+        const a0 = i * aStep;
+        const a1 = a0 + aStep;
+        const am = a0 + aStep / 2;
+        const lf = Math.cos(am + 0.8);
+
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a0) * rIn, Math.sin(a0) * rIn);
+        ctx.quadraticCurveTo(Math.cos(am) * ctrl, Math.sin(am) * ctrl, Math.cos(a1) * rIn, Math.sin(a1) * rIn);
+        ctx.closePath();
+        this._paint3D(ctx, i % 2 === 0 ? baseHex : accentHex, rimHex, 0.86, 1.0, lf, zElev, depth3D);
+      }
+      return;
+    }
+
+    if (ringType === 'flame_3d') {
+      // v10 불꽃 파동(Flame) 3D 링
+      const count = symmetry * 2;
+      const fStep = (Math.PI * 2) / count;
+      const w = Math.PI * rIn / count * 0.95;
+      for (let i = 0; i < count; i++) {
+        const theta = i * fStep;
+        const lf = Math.cos(theta + 0.7);
+        const tip = rOut * (0.96 + 0.06 * Math.sin(this.timeElapsed * 8 + i * 1.7));
+
+        ctx.save();
+        ctx.rotate(theta);
+        ctx.beginPath();
+        ctx.moveTo(rIn, -w);
+        ctx.bezierCurveTo(rIn + band * 0.7, -w * 0.9, rIn + band * 0.5, -w * 0.1, tip, w * 0.35);
+        ctx.bezierCurveTo(rIn + band * 0.55, w * 0.6, rIn + band * 0.2, w, rIn, w);
+        ctx.closePath();
+        this._paint3D(ctx, accentHex, rimHex, 0.85, 0.9, lf, zElev, depth3D);
+        ctx.restore();
+      }
+      return;
+    }
+
+    if (ringType === 'concentric_rings') {
+      ctx.beginPath();
+      ctx.arc(0, 0, rOut, 0, Math.PI * 2);
+      ctx.strokeStyle = this._withAlpha(rimHex, 0.72);
       ctx.lineWidth = 1.4;
       ctx.stroke();
 
-      if (filigree > 0.45 && layerIndex % 2 === 1) {
+      for (let i = 0; i < symmetry; i++) {
+        const a = i * step;
         ctx.beginPath();
-        ctx.arc(radius + 4, 0, 1.8 + filigree, 0, Math.PI * 2);
-        ctx.fillStyle = this._withAlpha(colorHex, 0.8);
-        ctx.fill();
+        ctx.arc(Math.cos(a) * rOut, Math.sin(a) * rOut, 3.0 + filigree * 1.2, 0, Math.PI * 2);
+        this._paint3D(ctx, accentHex, rimHex, 0.9, 0.8, Math.cos(a + 0.8), zElev, depth3D);
       }
+      return;
+    }
+
+    if (ringType === 'arch_polygon') {
+      ctx.beginPath();
+      for (let i = 0; i <= symmetry; i++) {
+        const a = i * step;
+        const px = Math.cos(a) * rOut;
+        const py = Math.sin(a) * rOut;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      this._paint3D(ctx, baseHex, rimHex, 0.35, 1.5, 0.5, zElev, depth3D);
+      return;
+    }
+
+    if (ringType === 'diamond_mandala') {
+      const halfAngle = step * 0.36 * Math.max(0.4, Math.min(1.1, curve));
+      for (let i = 0; i < symmetry; i++) {
+        const theta = i * step;
+        const lf = Math.cos(theta + 0.8);
+        ctx.save();
+        ctx.rotate(theta);
+        ctx.beginPath();
+        ctx.moveTo(rIn * 0.85, 0);
+        ctx.lineTo(Math.cos(-halfAngle) * rm, Math.sin(-halfAngle) * rm);
+        ctx.lineTo(rOut, 0);
+        ctx.lineTo(Math.cos(halfAngle) * rm, Math.sin(halfAngle) * rm);
+        ctx.closePath();
+        this._paint3D(ctx, accentHex, rimHex, 0.78, 1.1, lf, zElev, depth3D);
+        ctx.restore();
+      }
+      return;
+    }
+
+    // 기본/3D 다중 중첩 연꽃 꽃잎 (lotus_petal)
+    const spread = step * 0.46 * curve;
+    const ctrlR = rIn + (rOut - rIn) * 0.58;
+
+    for (let i = 0; i < symmetry; i++) {
+      const theta = i * step;
+      const lf = Math.cos(theta + 0.85);
+      ctx.save();
+      ctx.rotate(theta);
+
+      // 꽃잎 뒤편 입체 그림자
+      if (depth3D > 0.05) {
+        ctx.save();
+        ctx.translate(2.5 * depth3D, 3.5 * depth3D);
+        ctx.beginPath();
+        ctx.moveTo(rIn * 0.78, 0);
+        ctx.quadraticCurveTo(Math.cos(-spread) * ctrlR, Math.sin(-spread) * ctrlR, rOut, 0);
+        ctx.quadraticCurveTo(Math.cos(spread) * ctrlR, Math.sin(spread) * ctrlR, rIn * 0.78, 0);
+        ctx.closePath();
+        ctx.globalAlpha = 0.24 * depth3D;
+        ctx.fillStyle = '#000000';
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 외곽 꽃잎 면
+      ctx.beginPath();
+      ctx.moveTo(rIn * 0.78, 0);
+      ctx.quadraticCurveTo(Math.cos(-spread) * ctrlR, Math.sin(-spread) * ctrlR, rOut, 0);
+      ctx.quadraticCurveTo(Math.cos(spread) * ctrlR, Math.sin(spread) * ctrlR, rIn * 0.78, 0);
+      ctx.closePath();
+      this._paint3D(ctx, baseHex, rimHex, 0.76, 1.2, lf * 0.85, zElev, depth3D);
+
+      // 내부 중첩 꽃잎 볼륨
+      const innerSpread = spread * 0.58;
+      const innerOut = rIn + (rOut - rIn) * 0.82;
+      ctx.beginPath();
+      ctx.moveTo(rIn * 0.85, 0);
+      ctx.quadraticCurveTo(Math.cos(-innerSpread) * ctrlR, Math.sin(-innerSpread) * ctrlR, innerOut, 0);
+      ctx.quadraticCurveTo(Math.cos(innerSpread) * ctrlR, Math.sin(innerSpread) * ctrlR, rIn * 0.85, 0);
+      ctx.closePath();
+      this._paint3D(ctx, accentHex, rimHex, 0.82, 0.8, lf + 0.25, zElev + 0.12, depth3D);
+
       ctx.restore();
     }
   }
 
-  _drawMandalaCenterRosette(ctx, coreR, mainColor, accentColor, rotation) {
+  _draw3DCenterTempleCore(ctx, coreR, paletteColors, rimHex, rotation, depth3D) {
+    const baseHex = paletteColors[1] || '#2b3648';
+    const accentHex = paletteColors[2] || '#c86d51';
+
     ctx.save();
-    ctx.rotate(-rotation * 0.6);
-    ctx.beginPath();
-    ctx.arc(0, 0, coreR, 0, Math.PI * 2);
-    ctx.strokeStyle = this._withAlpha(mainColor, 0.85);
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
+    ctx.rotate(-rotation * 0.55);
+
+    // 이중 역삼각(스리 얀트라 스타일) 코어
+    for (let d = 0; d < 2; d++) {
+      ctx.beginPath();
+      for (let j = 0; j < 3; j++) {
+        const a = -Math.PI / 2 + j * (Math.PI * 2) / 3 + (d ? Math.PI : 0);
+        const x = Math.cos(a) * coreR;
+        const y = Math.sin(a) * coreR;
+        if (j === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      this._paint3D(ctx, d === 0 ? accentHex : baseHex, rimHex, 0.78, 1.1, d === 0 ? 0.75 : -0.25, 0.85, depth3D);
+    }
+
+    // 중심 8엽 연꽃 빈두(Bindu)
+    for (let i = 0; i < 8; i++) {
+      const a = i * (Math.PI * 2) / 8;
+      ctx.save();
+      ctx.rotate(a);
+      ctx.beginPath();
+      ctx.moveTo(coreR * 0.15, 0);
+      ctx.quadraticCurveTo(coreR * 0.35, -coreR * 0.22, coreR * 0.56, 0);
+      ctx.quadraticCurveTo(coreR * 0.35, coreR * 0.22, coreR * 0.15, 0);
+      ctx.closePath();
+      this._paint3D(ctx, accentHex, rimHex, 0.9, 0.8, Math.cos(a + 0.8), 0.95, depth3D);
+      ctx.restore();
+    }
 
     ctx.beginPath();
-    ctx.arc(0, 0, coreR * 0.45, 0, Math.PI * 2);
-    ctx.fillStyle = this._withAlpha(accentColor, 0.55);
-    ctx.fill();
+    ctx.arc(0, 0, coreR * 0.16, 0, Math.PI * 2);
+    this._paint3D(ctx, rimHex, rimHex, 0.95, 0.8, 1.0, 1.0, depth3D);
+
     ctx.restore();
   }
 
