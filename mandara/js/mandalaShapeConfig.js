@@ -1,7 +1,6 @@
 /**
  * [모듈 5] js/mandalaShapeConfig.js
- * 역할: PARAM_SCHEMA 및 레이어 포함/제외(Include/Exclude) 토글, 자모 점 연결(Node Connect),
- *       자음 사각형 틀 오목·볼록(Concave/Convex) 변형 및 재연결 설정을 관리합니다.
+ * 역할: PARAM_SCHEMA 및 쉐이프 변형 확장, 네온 발광, 수채화·유화·점묘화 질감/흐림 파라미터를 관리합니다.
  */
 window.MandalaApp = window.MandalaApp || {};
 
@@ -12,11 +11,14 @@ window.MandalaApp.PARAM_SCHEMA = [
   { key: 'spawnInterval', el: 'spawnIntervalRange', valEl: 'spawnIntervalVal', type: 'float', default: 0.65 },
   { key: 'spiralTwist', el: 'spiralTwistRange', valEl: 'spiralTwistVal', type: 'float', default: 0.35 },
 
-  // Shape 4축 심층 적용
+  // Shape 4축 + 확장 변형 파라미터
   { key: 'shapeSymmetrySync', el: 'shapeSymmetrySyncRange', valEl: 'shapeSymmetrySyncVal', type: 'percent', default: 0.70 },
   { key: 'shapeMotifWeight', el: 'shapeMotifWeightRange', valEl: 'shapeMotifWeightVal', type: 'percent', default: 0.75 },
-  { key: 'shapeRadialModulation', el: 'shapeRadialModRange', valEl: 'shapeRadialModVal', type: 'percent', default: 0.45 },
-  { key: 'shapeStampRepeat', el: 'shapeStampRepeatRange', valEl: 'shapeStampRepeatVal', type: 'percent', default: 0.40 },
+  { key: 'shapeRadialModulation', el: 'shapeRadialModRange', valEl: 'shapeRadialModVal', type: 'percent', default: 0.55 },
+  { key: 'shapeStampRepeat', el: 'shapeStampRepeatRange', valEl: 'shapeStampRepeatVal', type: 'percent', default: 0.45 },
+  { key: 'shapeWaveFreq', el: 'shapeWaveFreqRange', valEl: 'shapeWaveFreqVal', type: 'int', default: 3 },
+  { key: 'shapeTwistSkew', el: 'shapeTwistSkewRange', valEl: 'shapeTwistSkewVal', type: 'float', default: 0.35 },
+  { key: 'shapeLayerScaleMod', el: 'shapeLayerScaleModRange', valEl: 'shapeLayerScaleModVal', type: 'percent', default: 0.35 },
   { key: 'shapeWeight', el: 'shapeWeightRange', valEl: 'shapeWeightVal', type: 'percent', default: 0.55 },
   { key: 'shapeScale', el: 'shapeScaleRange', valEl: 'shapeScaleVal', type: 'float', default: 1.0 },
   { key: 'shapeGamma', el: 'shapeGammaRange', valEl: 'shapeGammaVal', type: 'float', default: 1.35 },
@@ -36,7 +38,7 @@ window.MandalaApp.PARAM_SCHEMA = [
   { key: 'petalCurvature', el: 'petalCurveRange', valEl: 'petalCurveVal', type: 'float', default: 0.68 },
   { key: 'safeMarginRatio', el: 'safeMarginRatioRange', valEl: 'safeMarginRatioVal', type: 'percent', default: 0.24 },
 
-  // 아티스트 자모 & 점 연결 & 오목/볼록 사각형 틀 변형
+  // 아티스트 자모 & 점 연결 & 오목/볼록 틀 변형
   { key: 'jamoDeformAmount', el: 'jamoDeformRange', valEl: 'jamoDeformVal', type: 'percent', default: 0.50 },
   { key: 'jamoWeight', el: 'jamoWeightRange', valEl: 'jamoWeightVal', type: 'percent', default: 0.42 },
   { key: 'jamoSelfSpinSpeed', el: 'jamoSelfSpinRange', valEl: 'jamoSelfSpinVal', type: 'float', default: 0.70 },
@@ -48,12 +50,24 @@ window.MandalaApp.PARAM_SCHEMA = [
   { key: 'jamoJitter', el: 'jamoJitterRange', valEl: 'jamoJitterVal', type: 'percent', default: 0.20 },
   { key: 'jamoInnerHollow', el: 'jamoInnerHollowRange', valEl: 'jamoInnerHollowVal', type: 'percent', default: 0.36 },
 
-  // 자모 점 연결 & 오목/볼록 틀 변형 수치
   { key: 'jamoConnectAlpha', el: 'jamoConnectAlphaRange', valEl: 'jamoConnectAlphaVal', type: 'percent', default: 0.65 },
   { key: 'jamoConnectStep', el: 'jamoConnectStepRange', valEl: 'jamoConnectStepVal', type: 'int', default: 1 },
   { key: 'jamoRadialRepeat', el: 'jamoRadialRepeatRange', valEl: 'jamoRadialRepeatVal', type: 'int', default: 6 },
   { key: 'frameConcaveConvex', el: 'frameConcaveConvexRange', valEl: 'frameConcaveConvexVal', type: 'float', default: 0.55 },
   { key: 'frameReconnectAlpha', el: 'frameReconnectAlphaRange', valEl: 'frameReconnectAlphaVal', type: 'percent', default: 0.60 },
+
+  // [채색 확장 ①] 네온 발광 (Neon Glow)
+  { key: 'neonGlowStrength', el: 'neonGlowRange', valEl: 'neonGlowVal', type: 'percent', default: 0.45 },
+  { key: 'neonCoreBoost', el: 'neonCoreRange', valEl: 'neonCoreVal', type: 'percent', default: 0.50 },
+  { key: 'neonPulseSpeed', el: 'neonPulseRange', valEl: 'neonPulseVal', type: 'float', default: 1.4 },
+
+  // [채색 확장 ②] 수채화(Watercolor) · 유화(Oil) · 점묘화(Pointillism) 흐림/질감 강도
+  { key: 'watercolorBlur', el: 'watercolorBlurRange', valEl: 'watercolorBlurVal', type: 'percent', default: 0.25 },
+  { key: 'watercolorBleed', el: 'watercolorBleedRange', valEl: 'watercolorBleedVal', type: 'percent', default: 0.30 },
+  { key: 'oilImpasto', el: 'oilImpastoRange', valEl: 'oilImpastoVal', type: 'percent', default: 0.25 },
+  { key: 'oilBrushSize', el: 'oilBrushSizeRange', valEl: 'oilBrushSizeVal', type: 'float', default: 1.0 },
+  { key: 'pointillismDensity', el: 'pointillismRange', valEl: 'pointillismVal', type: 'percent', default: 0.20 },
+  { key: 'pointillismDotSize', el: 'pointillismDotRange', valEl: 'pointillismDotVal', type: 'float', default: 1.0 },
 
   // 채색 & 자막
   { key: 'inkTrailAlpha', el: 'inkTrailRange', valEl: 'inkTrailVal', type: 'percent', default: 0.24 },
@@ -63,7 +77,7 @@ window.MandalaApp.PARAM_SCHEMA = [
 
 class MandalaShapeConfig {
   constructor() {
-    this.storageKey = 'mandala_studio_v9_3d_preset';
+    this.storageKey = 'mandala_studio_v11_neon_painterly_preset';
     this.resetToDefaults();
     this.loadFromLocalStorage();
   }
@@ -75,22 +89,24 @@ class MandalaShapeConfig {
       this[item.key] = item.default;
     }
 
-    // [넣을 것 / 뺄 것 선택 스위치] - 3D 스튜디오에서 각 요소를 켜고 끌 수 있음
     this.includeLayers = {
-      temple3D: true,        // 3D 성전 만다라 링 골격
-      githubShape: true,     // GitHub Shape 이미지 레이어
-      patternLayer: true,    // 배경/문양 패턴 레이어
-      jamoGlyphs: true,      // 아티스트 자모 벡터 글리프
-      jamoPointWeb: true,    // 자모 점끼리 연결 + 중심 원형 회전 루프
-      concaveFrame: true,    // 자음 사각형 틀 오목·볼록 변형 및 재연결
-      noiseTexture: true     // 다중 노이즈 질감
+      temple3D: true,
+      githubShape: true,
+      patternLayer: true,
+      jamoGlyphs: true,
+      jamoPointWeb: true,
+      concaveFrame: true,
+      noiseTexture: true
     };
 
-    // 자모 점 연결 & 오목·볼록 사각형 틀 옵션
-    this.jamoConnectMode = 'sequential_ring'; // 'sequential_ring' | 'star_skip' | 'center_spoke'
-    this.jamoConnectCurve = 'smooth';         // 'smooth' | 'straight' | 'zig_zag'
-    this.frameDeformMode = 'mixed_wave';      // 'mixed_wave' | 'concave_pinch' | 'convex_bulge'
-    this.frameReconnectMode = 'vertices_loop'; // 'vertices_loop' | 'midpoints_web' | 'both'
+    // 쉐이프 변형 확장 모드
+    this.shapeMorphMode = 'harmonic_wave'; // 'harmonic_wave' | 'spiral_warp' | 'faceted_star' | 'organic_bloom'
+    this.neonColorMode = 'theme_sync';     // 'theme_sync' | 'cyber_cyan' | 'plasma_magenta' | 'solar_gold'
+
+    this.jamoConnectMode = 'sequential_ring';
+    this.jamoConnectCurve = 'smooth';
+    this.frameDeformMode = 'mixed_wave';
+    this.frameReconnectMode = 'vertices_loop';
 
     this.shapeSelection = 'auto';
     this.shapeBlendMode = 'screen';

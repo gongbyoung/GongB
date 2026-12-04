@@ -61,6 +61,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       const el = document.getElementById(lt.chkId);
       if (el) el.checked = shapeConfig.includeLayers[lt.layerKey] !== false;
     }
+
+    const morphSel = document.getElementById('shapeMorphModeSelect');
+    if (morphSel && shapeConfig.shapeMorphMode) morphSel.value = shapeConfig.shapeMorphMode;
+
+    const neonSel = document.getElementById('neonColorModeSelect');
+    if (neonSel && shapeConfig.neonColorMode) neonSel.value = shapeConfig.neonColorMode;
   };
 
   for (const item of PARAM_SCHEMA) {
@@ -332,7 +338,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('exportJsonBtn').addEventListener('click', () => {
     const pkg = promptBuilder.exportProjectPackage(
       {
-        version: '9.0',
+        version: '11.0',
         resolution: shapeConfig.getCanvasDimensions(),
         title: document.getElementById('trackTitle').textContent,
         aspectRatio: shapeConfig.aspectRatio,
@@ -421,7 +427,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('backToStageBtn').addEventListener('click', closeStudioFullscreen);
   document.getElementById('saveStudioPresetBtn').addEventListener('click', () => {
     if (shapeConfig.saveToLocalStorage()) {
-      alert('3D 스튜디오 설정이 브라우저에 저장되었습니다!');
+      alert('3D 스튜디오·네온·화풍 설정이 브라우저에 저장되었습니다!');
     }
   });
 
@@ -473,7 +479,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('subtitleModeSelect').addEventListener('change', e => shapeConfig.subtitleMode = e.target.value);
   document.getElementById('safeMarginZoneSelect').addEventListener('change', e => shapeConfig.safeMarginZone = e.target.value);
 
-  // 탭 2 셀렉트 바인딩
+  document.getElementById('shapeMorphModeSelect').addEventListener('change', e => shapeConfig.shapeMorphMode = e.target.value);
+  document.getElementById('neonColorModeSelect').addEventListener('change', e => shapeConfig.neonColorMode = e.target.value);
+
   document.getElementById('jamoConnectModeSelect').addEventListener('change', e => shapeConfig.jamoConnectMode = e.target.value);
   document.getElementById('jamoConnectCurveSelect').addEventListener('change', e => shapeConfig.jamoConnectCurve = e.target.value);
   document.getElementById('frameDeformModeSelect').addEventListener('change', e => shapeConfig.frameDeformMode = e.target.value);
