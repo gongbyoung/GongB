@@ -1,7 +1,8 @@
 /**
  * [모듈 7] js/mandalaGenerator.js
- * 역할: 3D 입체 셰이딩 성전 만다라, 쉐이프 심층 변형(파동·나선꼬임·층스케일·방위각반경),
- *       네온 글로우 발광, 그리고 수채화 흐림/번짐 · 유화 붓터치 · 점묘화 질감을 통합 렌더링합니다.
+ * 역할: 동심원 물결식 출렁임과 동일 무늬의 단순 스케일 복제 연쇄를 제거하고,
+ *       정교한 3D 입체 셰이딩 성전 만다라, 세대 간 중심 생성·소멸 교차 전환,
+ *       Shape 변형·자모 연결 회전·오목볼록 틀 재연결·네온·수채화/유화/점묘화 질감을 렌더링합니다.
  */
 window.MandalaApp = window.MandalaApp || {};
 
@@ -11,15 +12,10 @@ class MandalaGenerator {
     this.ctx = canvas.getContext('2d');
     this.jamoArtist = new window.MandalaApp.JamoVectorArtist();
 
-    this.dynamicRings = [];
-    this.spawnTimer = 0;
     this.timeElapsed = 0;
     this.noiseTiles = this._createNoiseTiles();
-
     this.gammaImageCache = new Map();
     this.radialProfileCache = new Map();
-
-    // 화풍 효과용 오프스크린 버퍼 (수채화 블러, 유화 터치, 점묘화 도트)
     this.painterlyTiles = this._createPainterlyTiles();
 
     this.currentGeneration = null;
@@ -88,7 +84,6 @@ class MandalaGenerator {
   _createPainterlyTiles() {
     const size = 240;
 
-    // 1. 수채화 번짐/꽃피우기(Watercolor Bloom) 타일
     const wcCanvas = document.createElement('canvas');
     wcCanvas.width = size;
     wcCanvas.height = size;
@@ -100,7 +95,7 @@ class MandalaGenerator {
       const g = wcCtx.createRadialGradient(x, y, r * 0.1, x, y, r);
       g.addColorStop(0, 'rgba(255, 255, 255, 0.14)');
       g.addColorStop(0.75, 'rgba(220, 235, 255, 0.08)');
-      g.addColorStop(0.95, 'rgba(255, 255, 255, 0.16)'); // 수채화 가장자리 마른 물감 띠(Backrun)
+      g.addColorStop(0.95, 'rgba(255, 255, 255, 0.16)');
       g.addColorStop(1, 'rgba(255, 255, 255, 0)');
       wcCtx.fillStyle = g;
       wcCtx.beginPath();
@@ -108,7 +103,6 @@ class MandalaGenerator {
       wcCtx.fill();
     }
 
-    // 2. 유화 붓터치(Oil Impasto Strokes) 타일
     const oilCanvas = document.createElement('canvas');
     oilCanvas.width = size;
     oilCanvas.height = size;
@@ -129,7 +123,6 @@ class MandalaGenerator {
       oCtx.restore();
     }
 
-    // 3. 점묘화(Pointillism Dots) 타일
     const dotCanvas = document.createElement('canvas');
     dotCanvas.width = size;
     dotCanvas.height = size;
@@ -335,7 +328,7 @@ class MandalaGenerator {
       this.currentGeneration.plan = plan;
     }
 
-    const overlapDur = Math.max(0.4, shapeConfig.transitionOverlapSec || 1.8);
+    const overlapDur = Math.max(0.4, shapeConfig.transitionOverlapSec || 1.6);
     if (this.currentGeneration.progress < 1.0) {
       this.currentGeneration.progress = Math.min(1.0, this.currentGeneration.progress + dt / overlapDur);
     }
@@ -388,15 +381,13 @@ class MandalaGenerator {
     if (isStudioPreview) {
       this._drawCompositeMandalaUnit(ctx, cx, cy, baseMaxRadius, 1.0, 1.0, mappedParams.rotationAngle, shapeConfig, mappedParams, lyricData, plan, planner, shapeConfig.currentGradientStops.map(s => s.color), true);
     } else {
-      this._renderGenerationsWithFlow(ctx, cx, cy, baseMaxRadius, shapeConfig, mappedParams, planner, musicMapper, dt);
+      this._renderGenerationsWithoutScaleClone(ctx, cx, cy, baseMaxRadius, shapeConfig, mappedParams, planner, dt);
     }
 
-    // [채색 확장 ①] 네온 글로우 레이어 (만다라/쉐이프 위에 빛나는 네온 발광 중첩)
     if ((shapeConfig.neonGlowStrength ?? 0) > 0.01) {
       this._renderNeonGlowLayer(ctx, width, height, cx, cy, baseMaxRadius, shapeConfig, mappedParams);
     }
 
-    // [채색 확장 ②] 수채화 흐림/번짐 · 유화 붓터치 · 점묘화 질감 패스
     this._renderPainterlyPasses(ctx, width, height, cx, cy, baseMaxRadius, shapeConfig);
 
     if (inc.noiseTexture !== false) {
@@ -416,14 +407,64 @@ class MandalaGenerator {
     this.renderToTarget(this.canvas, shapeConfig, mappedParams, lyricData, plan, planner, musicMapper, dt, false);
   }
 
-  /**
-   * [채색 확장 ①] 네온처럼 빛나는 글로우 링 & 펄스 광원 렌더링
-   */
+  _renderGenerationsWithoutScaleClone(ctx, cx, cy, baseMaxRadius, shapeConfig, mappedParams, planner, dt) {
+    const paletteColors = shapeConfig.currentGradientStops.map(s => s.color);
+
+    if (this.outgoingGeneration) {
+      const outGen = this.outgoingGeneration;
+      const p = outGen.exitProgress;
+      const ease = p * p * (3 - 2 * p);
+
+      let outScale, outAlpha, outRot;
+      if (outGen.exitDirection === 'vanish') {
+        outScale = Math.max(0.12, 1.0 - ease * 0.85);
+        outAlpha = Math.max(0, (1.0 - ease) * 0.75);
+        outRot = mappedParams.rotationAngle - ease * (shapeConfig.spiralTwist || 0.25) * 1.4;
+      } else {
+        outScale = 1.0 + ease * 0.45;
+        outAlpha = Math.max(0, (1.0 - ease) * 0.70);
+        outRot = mappedParams.rotationAngle + ease * (shapeConfig.spiralTwist || 0.25) * 0.8;
+      }
+
+      this._drawCompositeMandalaUnit(
+        ctx, cx, cy,
+        baseMaxRadius * outScale,
+        outScale,
+        outAlpha,
+        outRot,
+        shapeConfig, mappedParams,
+        outGen.lyricData, outGen.plan, planner, paletteColors,
+        false
+      );
+    }
+
+    if (this.currentGeneration) {
+      const curGen = this.currentGeneration;
+      const ep = curGen.progress;
+      const emergeEase = 1 - Math.pow(1 - ep, 2.2);
+
+      const entryScale = 0.25 + emergeEase * 0.75;
+      const entryAlpha = Math.min(1.0, 0.35 + emergeEase * 0.65);
+      const entryRot = mappedParams.rotationAngle - (1 - emergeEase) * (shapeConfig.spiralTwist || 0.25) * 1.0;
+
+      this._drawCompositeMandalaUnit(
+        ctx, cx, cy,
+        baseMaxRadius * entryScale,
+        entryScale,
+        entryAlpha,
+        entryRot,
+        shapeConfig, mappedParams,
+        curGen.lyricData, curGen.plan, planner, paletteColors,
+        true
+      );
+    }
+  }
+
   _renderNeonGlowLayer(ctx, width, height, cx, cy, radius, shapeConfig, mappedParams) {
-    const glowAmt = shapeConfig.neonGlowStrength ?? 0.45;
-    const coreBoost = shapeConfig.neonCoreBoost ?? 0.50;
-    const pulseSpeed = shapeConfig.neonPulseSpeed ?? 1.4;
-    const pulse = 0.85 + 0.15 * Math.sin(this.timeElapsed * pulseSpeed * Math.PI * 2);
+    const glowAmt = shapeConfig.neonGlowStrength ?? 0.40;
+    const coreBoost = shapeConfig.neonCoreBoost ?? 0.45;
+    const pulseSpeed = shapeConfig.neonPulseSpeed ?? 1.2;
+    const pulse = 0.90 + 0.10 * Math.sin(this.timeElapsed * pulseSpeed * Math.PI * 2);
 
     let neonHex = shapeConfig.currentGradientStops[2]?.color || '#6ae4ff';
     if (shapeConfig.neonColorMode === 'cyber_cyan') neonHex = '#38f8ff';
@@ -434,45 +475,39 @@ class MandalaGenerator {
     ctx.globalCompositeOperation = 'lighter';
     ctx.translate(cx, cy);
 
-    // 외곽 네온 할로 그라디언트
-    const haloR = radius * 1.12 * pulse;
+    const haloR = radius * 1.08;
     const radGrad = ctx.createRadialGradient(0, 0, radius * 0.1, 0, 0, haloR);
-    radGrad.addColorStop(0, this._withAlpha(neonHex, glowAmt * 0.22 * pulse));
-    radGrad.addColorStop(0.55, this._withAlpha(neonHex, glowAmt * 0.10));
+    radGrad.addColorStop(0, this._withAlpha(neonHex, glowAmt * 0.18 * pulse));
+    radGrad.addColorStop(0.6, this._withAlpha(neonHex, glowAmt * 0.08));
     radGrad.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = radGrad;
     ctx.beginPath();
     ctx.arc(0, 0, haloR, 0, Math.PI * 2);
     ctx.fill();
 
-    // 네온 링 라인 (shadowBlur로 네온 발광 효과)
     ctx.shadowColor = neonHex;
-    ctx.shadowBlur = 26 * glowAmt * pulse;
-    const ringCount = 3;
+    ctx.shadowBlur = 22 * glowAmt * pulse;
+    const ringCount = 2;
     for (let i = 1; i <= ringCount; i++) {
-      const r = radius * (i / ringCount) * (1 + (mappedParams.shockwavePulse || 0) * 0.04);
+      const r = radius * (i / ringCount);
       ctx.beginPath();
       ctx.arc(0, 0, r, 0, Math.PI * 2);
-      ctx.strokeStyle = this._withAlpha(neonHex, glowAmt * 0.55 * pulse);
-      ctx.lineWidth = (1.2 + coreBoost * 1.8) / i;
+      ctx.strokeStyle = this._withAlpha(neonHex, glowAmt * 0.45 * pulse);
+      ctx.lineWidth = (1.0 + coreBoost * 1.5) / i;
       ctx.stroke();
     }
 
-    // 네온 코어 중심점 하이라이트
     if (coreBoost > 0.05) {
-      ctx.shadowBlur = 18 * coreBoost;
-      ctx.fillStyle = this._withAlpha('#ffffff', coreBoost * 0.65 * pulse);
+      ctx.shadowBlur = 16 * coreBoost;
+      ctx.fillStyle = this._withAlpha('#ffffff', coreBoost * 0.55 * pulse);
       ctx.beginPath();
-      ctx.arc(0, 0, Math.max(3, radius * 0.035 * coreBoost), 0, Math.PI * 2);
+      ctx.arc(0, 0, Math.max(3, radius * 0.03 * coreBoost), 0, Math.PI * 2);
       ctx.fill();
     }
 
     ctx.restore();
   }
 
-  /**
-   * [채색 확장 ②] 수채화 흐림/번짐, 유화 붓터치, 점묘화 도트 화풍 레이어 적용
-   */
   _renderPainterlyPasses(ctx, width, height, cx, cy, radius, shapeConfig) {
     const wcBlur = shapeConfig.watercolorBlur ?? 0;
     const wcBleed = shapeConfig.watercolorBleed ?? 0;
@@ -481,18 +516,17 @@ class MandalaGenerator {
     const dotAmt = shapeConfig.pointillismDensity ?? 0;
     const dotSize = shapeConfig.pointillismDotSize ?? 1.0;
 
-    // 1. 수채화 흐림(Blur) & 물감 번짐(Bloom)
     if (wcBlur > 0.01) {
       ctx.save();
-      ctx.filter = `blur(${(wcBlur * 10).toFixed(1)}px)`;
-      ctx.globalAlpha = wcBlur * 0.35;
+      ctx.filter = `blur(${(wcBlur * 9).toFixed(1)}px)`;
+      ctx.globalAlpha = wcBlur * 0.32;
       ctx.globalCompositeOperation = 'soft-light';
       ctx.drawImage(ctx.canvas, 0, 0);
       ctx.restore();
     }
     if (wcBleed > 0.01) {
       ctx.save();
-      ctx.globalAlpha = wcBleed * 0.42;
+      ctx.globalAlpha = wcBleed * 0.38;
       ctx.globalCompositeOperation = 'screen';
       const pat = ctx.createPattern(this.painterlyTiles.wcCanvas, 'repeat');
       if (pat) {
@@ -504,10 +538,9 @@ class MandalaGenerator {
       ctx.restore();
     }
 
-    // 2. 유화 붓터치(Oil Impasto)
     if (oilAmt > 0.01) {
       ctx.save();
-      ctx.globalAlpha = oilAmt * 0.55;
+      ctx.globalAlpha = oilAmt * 0.52;
       ctx.globalCompositeOperation = 'overlay';
       const pat = ctx.createPattern(this.painterlyTiles.oilCanvas, 'repeat');
       if (pat) {
@@ -519,10 +552,9 @@ class MandalaGenerator {
       ctx.restore();
     }
 
-    // 3. 점묘화(Pointillism) 도트 매트릭스
     if (dotAmt > 0.01) {
       ctx.save();
-      ctx.globalAlpha = dotAmt * 0.65;
+      ctx.globalAlpha = dotAmt * 0.60;
       ctx.globalCompositeOperation = 'screen';
       const pat = ctx.createPattern(this.painterlyTiles.dotCanvas, 'repeat');
       if (pat) {
@@ -618,130 +650,15 @@ class MandalaGenerator {
     ctx.restore();
   }
 
-  _renderGenerationsWithFlow(ctx, cx, cy, baseMaxRadius, shapeConfig, mappedParams, planner, musicMapper, dt) {
-    const paletteColors = shapeConfig.currentGradientStops.map(s => s.color);
-
-    if (this.outgoingGeneration) {
-      const outGen = this.outgoingGeneration;
-      const p = outGen.exitProgress;
-      const ease = p * p * (3 - 2 * p);
-
-      let outScale, outAlpha, outRot;
-      if (outGen.exitDirection === 'vanish') {
-        outScale = Math.max(0.05, 1.0 - ease * 0.92);
-        outAlpha = Math.max(0, (1.0 - ease) * 0.9);
-        outRot = mappedParams.rotationAngle - ease * shapeConfig.spiralTwist * 2.5;
-      } else {
-        outScale = 1.0 + ease * 0.72;
-        outAlpha = Math.max(0, (1.0 - ease) * 0.85);
-        outRot = mappedParams.rotationAngle + ease * shapeConfig.spiralTwist * 1.4;
-      }
-
-      this._drawCompositeMandalaUnit(
-        ctx, cx, cy,
-        baseMaxRadius * outScale,
-        outScale,
-        outAlpha,
-        outRot,
-        shapeConfig, mappedParams,
-        outGen.lyricData, outGen.plan, planner, paletteColors,
-        false
-      );
-    }
-
-    if (this.currentGeneration) {
-      const curGen = this.currentGeneration;
-      const ep = curGen.progress;
-      const emergeEase = 1 - Math.pow(1 - ep, 2.4);
-
-      const entryScale = 0.18 + emergeEase * 0.82;
-      const entryAlpha = Math.min(1.0, 0.25 + emergeEase * 0.75);
-      const entryRot = mappedParams.rotationAngle - (1 - emergeEase) * shapeConfig.spiralTwist * 1.6;
-
-      const flowMode = curGen.plan ? curGen.plan.effectiveMode : 'expand';
-
-      if (flowMode === 'single') {
-        this.dynamicRings = [];
-        this._drawCompositeMandalaUnit(
-          ctx, cx, cy,
-          baseMaxRadius * entryScale,
-          entryScale,
-          entryAlpha,
-          entryRot,
-          shapeConfig, mappedParams,
-          curGen.lyricData, curGen.plan, planner, paletteColors,
-          true
-        );
-        return;
-      }
-
-      this.spawnTimer += dt * shapeConfig.flowSpeed;
-      const beatTrigger = musicMapper.syncConfig.beatSpawnLayer && mappedParams.isBeatTriggered && this.spawnTimer > shapeConfig.spawnInterval * 0.45;
-
-      if (this.spawnTimer >= shapeConfig.spawnInterval || beatTrigger) {
-        this.spawnTimer = 0;
-        if (this.dynamicRings.length > 7) this.dynamicRings.shift();
-        this.dynamicRings.push({
-          progress: 0,
-          seedAngle: mappedParams.rotationAngle
-        });
-      }
-
-      this._drawCompositeMandalaUnit(
-        ctx, cx, cy,
-        baseMaxRadius * 0.82 * entryScale,
-        0.82 * entryScale,
-        entryAlpha * 0.92,
-        entryRot,
-        shapeConfig, mappedParams,
-        curGen.lyricData, curGen.plan, planner, paletteColors,
-        true
-      );
-
-      for (let i = this.dynamicRings.length - 1; i >= 0; i--) {
-        const ring = this.dynamicRings[i];
-        ring.progress += (dt * shapeConfig.flowSpeed) / 3.4;
-
-        if (ring.progress >= 1.0) {
-          this.dynamicRings.splice(i, 1);
-          continue;
-        }
-
-        let scaleFactor, alpha, twist;
-        if (flowMode === 'expand') {
-          scaleFactor = (0.20 + Math.pow(ring.progress, 0.85) * 1.38) * entryScale;
-          alpha = Math.sin(ring.progress * Math.PI) * 0.78 * entryAlpha;
-          twist = ring.seedAngle + ring.progress * shapeConfig.spiralTwist * 1.4;
-        } else {
-          const inv = 1.0 - ring.progress;
-          scaleFactor = (0.14 + Math.pow(inv, 1.05) * 1.38) * entryScale;
-          alpha = Math.sin(ring.progress * Math.PI) * 0.82 * entryAlpha;
-          twist = ring.seedAngle - ring.progress * shapeConfig.spiralTwist * 1.4;
-        }
-
-        this._drawCompositeMandalaUnit(
-          ctx, cx, cy,
-          baseMaxRadius * scaleFactor,
-          scaleFactor,
-          alpha,
-          twist,
-          shapeConfig, mappedParams,
-          curGen.lyricData, curGen.plan, planner, paletteColors,
-          false
-        );
-      }
-    }
-  }
-
   _drawCompositeMandalaUnit(ctx, cx, cy, radius, scaleRatio, alpha, rotation, shapeConfig, mappedParams, lyricData, plan, planner, paletteColors, includeJamo = true) {
     if (radius < 6 || alpha <= 0.01) return;
 
     const inc = shapeConfig.includeLayers || {};
     const depth3D = shapeConfig.depth3D ?? 0.85;
-    const tilt3D = shapeConfig.tilt3D ?? 0.35;
+    const tilt3D = shapeConfig.tilt3D ?? 0.30;
 
-    const tiltX = 1.0 - tilt3D * 0.18 * Math.abs(Math.sin(this.timeElapsed * 0.42));
-    const tiltY = 1.0 - tilt3D * 0.14 * Math.abs(Math.cos(this.timeElapsed * 0.35));
+    const tiltX = 1.0 - tilt3D * 0.12;
+    const tiltY = 1.0 - tilt3D * 0.08;
 
     ctx.save();
     ctx.translate(cx, cy);
@@ -774,11 +691,10 @@ class MandalaGenerator {
       effectiveSymmetry = Math.max(4, Math.min(24, blended % 2 === 0 ? blended : blended + 1));
     }
 
-    // 1. 3D 성전 만다라 다층 링 골격 (확장 쉐이프 변형 파라미터 반영)
     if (inc.temple3D !== false && shapeConfig.skeletonStyle !== 'none' && shapeConfig.skeletonOpacity > 0.01) {
       if (depth3D > 0.05) {
         ctx.save();
-        ctx.globalAlpha *= 0.40 * depth3D;
+        ctx.globalAlpha *= 0.38 * depth3D;
         ctx.beginPath();
         ctx.arc(4 * depth3D, 10 * depth3D, radius * 1.01, 0, Math.PI * 2);
         ctx.fillStyle = '#03050a';
@@ -790,20 +706,15 @@ class MandalaGenerator {
       ctx.save();
       ctx.globalAlpha *= shapeConfig.skeletonOpacity;
 
-      const defaultTempleOrder = ['lotus_petal', 'gate_3d', 'beads_3d', 'diamond_mandala', 'scallop_3d', 'flame_3d'];
-      const shapeRecipe = (plan && plan.shapeMorphology && plan.shapeMorphology.ringRecipe)
-        ? plan.shapeMorphology.ringRecipe
-        : defaultTempleOrder;
-
-      const layerScaleMod = shapeConfig.shapeLayerScaleMod ?? 0.35;
-      const twistSkew = shapeConfig.shapeTwistSkew ?? 0.35;
+      const distinctRoles = ['lotus_petal', 'diamond_mandala', 'gate_3d', 'beads_3d', 'scallop_3d', 'arch_polygon'];
+      const twistSkew = shapeConfig.shapeTwistSkew ?? 0.20;
+      const layerScaleMod = shapeConfig.shapeLayerScaleMod ?? 0.15;
 
       for (let l = layers; l >= 1; l--) {
         const ratio = l / layers;
-        // 층별 스케일 리듬 변조(안/밖 레이어 간 크기 호흡 변화)
-        const layerScaleFactor = 1.0 + Math.sin(l * 1.7 + this.timeElapsed * 0.8) * layerScaleMod * 0.25;
-        const rOut = radius * (0.24 + ratio * 0.76) * layerScaleFactor;
-        const rIn = radius * (0.24 + ((l - 1) / layers) * 0.72) * layerScaleFactor;
+        const nonLinearRatio = Math.pow(ratio, 0.92 + layerScaleMod * 0.25);
+        const rOut = radius * (0.24 + nonLinearRatio * 0.76);
+        const rIn = radius * (0.24 + Math.pow(Math.max(0, (l - 1) / layers), 0.92 + layerScaleMod * 0.25) * 0.72);
         const zElev = Math.max(0.1, Math.min(1.0, 0.25 + (1 - ratio) * 0.75));
         const dir = l % 2 === 0 ? 1 : -1;
 
@@ -813,23 +724,21 @@ class MandalaGenerator {
 
         ctx.save();
         ctx.translate(-zShift * 0.4, -zShift * 0.65);
-        // 비대칭 꼬임(twistSkew)으로 층별 각도 어긋남 제어
-        ctx.rotate(rotation * dir * (0.65 + (layers - l) * 0.08) + l * twistSkew * 0.22);
+        ctx.rotate(rotation * dir * (0.55 + (layers - l) * 0.07) + l * twistSkew * 0.25);
 
         let ringType = shapeConfig.skeletonStyle;
-        if (shapeConfig.skeletonStyle === 'sacred_3d_temple') {
-          const useShapeRecipe = (shapeConfig.shapeMotifWeight ?? 0.75) >= ((l % 3) * 0.33);
-          const activeOrder = useShapeRecipe ? shapeRecipe : defaultTempleOrder;
-          ringType = activeOrder[(layers - l) % activeOrder.length];
-        } else if (shapeConfig.skeletonStyle === 'multi_mandala_mix') {
-          const cycle = ['lotus_petal', 'diamond_mandala', 'arch_polygon', 'concentric_rings'];
-          ringType = cycle[(l - 1) % cycle.length];
+        if (shapeConfig.skeletonStyle === 'sacred_3d_temple' || shapeConfig.skeletonStyle === 'multi_mandala_mix') {
+          ringType = distinctRoles[(l - 1) % distinctRoles.length];
         }
+
+        const layerSym = (ringType === 'beads_3d')
+          ? effectiveSymmetry * 2
+          : (ringType === 'arch_polygon' ? Math.max(4, Math.floor(effectiveSymmetry / 2)) : effectiveSymmetry);
 
         this._draw3DMandalaRing(
           ctx,
           ringType,
-          effectiveSymmetry,
+          layerSym,
           rIn,
           rOut,
           shapeConfig.petalCurvature * mappedParams.petalBloom,
@@ -840,17 +749,17 @@ class MandalaGenerator {
           zElev,
           depth3D,
           radialProfile,
-          shapeConfig.shapeRadialModulation ?? 0.55,
+          shapeConfig.shapeRadialModulation ?? 0.35,
           shapeConfig
         );
 
-        if (adjustedShapeImg && (shapeConfig.shapeStampRepeat ?? 0) > 0.02 && l % 2 === 0) {
+        if (adjustedShapeImg && (shapeConfig.shapeStampRepeat ?? 0) > 0.02 && l === layers) {
           this._drawShapeRingStamps(
             ctx,
             adjustedShapeImg,
             effectiveSymmetry,
             (rIn + rOut) / 2,
-            Math.max(12, (rOut - rIn) * 0.92),
+            Math.max(12, (rOut - rIn) * 0.85),
             shapeConfig.shapeStampRepeat,
             shapeConfig.shapeBlendMode || 'screen'
           );
@@ -863,12 +772,9 @@ class MandalaGenerator {
       this._draw3DCenterTempleCore(ctx, radius * 0.22, paletteColors, rimHex, rotation, depth3D);
     }
 
-    // 2. 중앙 기준 GitHub Shape 레이어 (하모닉 변형 및 배율 적용)
     if (adjustedShapeImg && shapeConfig.shapeWeight > 0.02) {
       ctx.save();
       ctx.rotate(rotation * 0.35);
-      const waveScale = 1.0 + Math.sin(this.timeElapsed * 2.2) * 0.05 * (shapeConfig.shapeWaveFreq || 3) * (shapeConfig.shapeRadialModulation || 0.5);
-      ctx.scale(waveScale, waveScale / Math.max(0.7, waveScale));
       ctx.globalCompositeOperation = shapeConfig.shapeBlendMode || 'screen';
       ctx.globalAlpha *= shapeConfig.shapeWeight;
       const size = radius * 1.95 * (shapeConfig.shapeScale || 1.0);
@@ -876,7 +782,6 @@ class MandalaGenerator {
       ctx.restore();
     }
 
-    // 3. 자모 필드 & 점 연결 중심 회전 & 오목/볼록 틀 재연결
     if (includeJamo && plan && plan.jamoProfile) {
       this._renderJamoSuite(ctx, radius, rotation, lyricData, plan.jamoProfile, shapeConfig, paletteColors, depth3D);
     }
@@ -886,9 +791,9 @@ class MandalaGenerator {
 
   _renderJamoSuite(ctx, radius, rotation, lyricData, jamoProfile, shapeConfig, paletteColors, depth3D) {
     const inc = shapeConfig.includeLayers || {};
-    const needWeb = inc.jamoPointWeb !== false && (shapeConfig.jamoConnectAlpha ?? 0.65) > 0.01;
-    const needFrame = inc.concaveFrame !== false && (shapeConfig.frameReconnectAlpha ?? 0.60) > 0.01;
-    const needGlyphs = inc.jamoGlyphs !== false && (shapeConfig.jamoWeight ?? 0.42) > 0.01;
+    const needWeb = inc.jamoPointWeb !== false && (shapeConfig.jamoConnectAlpha ?? 0.55) > 0.01;
+    const needFrame = inc.concaveFrame !== false && (shapeConfig.frameReconnectAlpha ?? 0.50) > 0.01;
+    const needGlyphs = inc.jamoGlyphs !== false && (shapeConfig.jamoWeight ?? 0.38) > 0.01;
 
     if (!needWeb && !needFrame && !needGlyphs) return;
 
@@ -1030,10 +935,10 @@ class MandalaGenerator {
     const repeats = Math.max(1, shapeConfig.jamoRadialRepeat || 6);
     const stepSkip = Math.max(1, shapeConfig.jamoConnectStep || 1);
     const connectMode = shapeConfig.jamoConnectMode || 'sequential_ring';
-    const curveMode = shapeConfig.jamoConnectCurve || 'smooth';
+    const curveMode = shapeConfig.jamoConnectCurve || 'straight';
 
     ctx.save();
-    ctx.globalAlpha *= (shapeConfig.jamoConnectAlpha ?? 0.65);
+    ctx.globalAlpha *= (shapeConfig.jamoConnectAlpha ?? 0.55);
     ctx.strokeStyle = this._withAlpha(mainColor, 0.72);
     ctx.lineWidth = Math.max(0.8, shapeConfig.jamoStrokeWidth * 0.85);
 
@@ -1060,7 +965,7 @@ class MandalaGenerator {
             if (curveMode === 'smooth') {
               const mx = (prev.x + curr.x) / 2;
               const my = (prev.y + curr.y) / 2;
-              const bend = 14 * (depth3D + 0.2) * (i % 2 === 0 ? 1 : -1);
+              const bend = 12 * (depth3D + 0.2) * (i % 2 === 0 ? 1 : -1);
               ctx.quadraticCurveTo(mx - (curr.y - prev.y) * 0.12 + bend * 0.2, my + (curr.x - prev.x) * 0.12, curr.x, curr.y);
             } else {
               ctx.lineTo(curr.x, curr.y);
@@ -1113,7 +1018,7 @@ class MandalaGenerator {
     });
 
     ctx.save();
-    ctx.globalAlpha *= (shapeConfig.frameReconnectAlpha ?? 0.60);
+    ctx.globalAlpha *= (shapeConfig.frameReconnectAlpha ?? 0.50);
 
     for (let rep = 0; rep < repeats; rep++) {
       ctx.save();
@@ -1177,24 +1082,24 @@ class MandalaGenerator {
     ctx.restore();
   }
 
-  _sampleRadialMod(radialProfile, theta, modStrength, waveFreq = 3, morphMode = 'harmonic_wave') {
+  _sampleRadialMod(radialProfile, theta, modStrength, waveFreq = 3, morphMode = 'faceted_star') {
     const baseMod = radialProfile ? radialProfile[
       Math.min(radialProfile.length - 1, Math.floor(((((theta % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2)) * radialProfile.length))
     ] : 0;
 
-    let waveTerm = 0;
-    if (morphMode === 'harmonic_wave') {
-      waveTerm = Math.sin(theta * waveFreq + this.timeElapsed * 1.4) * 0.45;
+    let shapeTerm = 0;
+    if (morphMode === 'faceted_star') {
+      shapeTerm = (Math.abs(((theta * waveFreq / Math.PI) % 2) - 1) - 0.5) * 0.9;
     } else if (morphMode === 'spiral_warp') {
-      waveTerm = Math.cos(theta * waveFreq - this.timeElapsed * 1.8) * 0.50;
-    } else if (morphMode === 'faceted_star') {
-      waveTerm = (Math.abs(((theta * waveFreq / Math.PI) % 2) - 1) - 0.5) * 0.85;
+      shapeTerm = Math.cos(theta * waveFreq) * 0.55;
+    } else if (morphMode === 'organic_bloom') {
+      shapeTerm = Math.sin(theta * waveFreq) * Math.cos(theta * 2) * 0.65;
     } else {
-      waveTerm = Math.sin(theta * waveFreq) * Math.cos(theta * 2) * 0.55;
+      shapeTerm = Math.sin(theta * waveFreq) * 0.5;
     }
 
-    const combined = baseMod * 0.65 + waveTerm * 0.55;
-    return Math.max(0.65, 1.0 + combined * 0.28 * Math.max(0, modStrength));
+    const combined = baseMod * 0.65 + shapeTerm * 0.55;
+    return Math.max(0.70, 1.0 + combined * 0.24 * Math.max(0, modStrength));
   }
 
   _draw3DMandalaRing(ctx, ringType, symmetry, rIn, rOut, curve, baseHex, accentHex, rimHex, filigree, zElev, depth3D, radialProfile, radialModStrength, shapeConfig = {}) {
@@ -1202,7 +1107,7 @@ class MandalaGenerator {
     const rm = (rIn + rOut) / 2;
     const band = Math.max(8, rOut - rIn);
     const waveFreq = shapeConfig.shapeWaveFreq || 3;
-    const morphMode = shapeConfig.shapeMorphMode || 'harmonic_wave';
+    const morphMode = shapeConfig.shapeMorphMode || 'faceted_star';
 
     if (ringType === 'gate_3d') {
       const s = rOut / Math.SQRT2 * 0.94;
@@ -1236,7 +1141,7 @@ class MandalaGenerator {
     }
 
     if (ringType === 'beads_3d') {
-      const count = symmetry * 3;
+      const count = symmetry * 2;
       ctx.beginPath();
       ctx.arc(0, 0, rm, 0, Math.PI * 2);
       ctx.strokeStyle = this._withAlpha(rimHex, 0.45);
@@ -1248,14 +1153,14 @@ class MandalaGenerator {
         const mod = this._sampleRadialMod(radialProfile, a, radialModStrength, waveFreq, morphMode);
         const lf = Math.cos(a + 0.8);
         ctx.beginPath();
-        ctx.arc(Math.cos(a) * rm * mod, Math.sin(a) * rm * mod, Math.max(2.5, band * 0.24 * mod), 0, Math.PI * 2);
+        ctx.arc(Math.cos(a) * rm * mod, Math.sin(a) * rm * mod, Math.max(2.5, band * 0.22 * mod), 0, Math.PI * 2);
         this._paint3D(ctx, i % 2 === 0 ? rimHex : accentHex, rimHex, 0.92, 0.7, lf, zElev + 0.15, depth3D);
       }
       return;
     }
 
     if (ringType === 'scallop_3d') {
-      const count = symmetry * 2;
+      const count = symmetry;
       const aStep = (Math.PI * 2) / count;
       for (let i = 0; i < count; i++) {
         const a0 = i * aStep;
@@ -1275,14 +1180,14 @@ class MandalaGenerator {
     }
 
     if (ringType === 'flame_3d') {
-      const count = symmetry * 2;
+      const count = symmetry;
       const fStep = (Math.PI * 2) / count;
       const w = Math.PI * rIn / count * 0.95;
       for (let i = 0; i < count; i++) {
         const theta = i * fStep;
         const mod = this._sampleRadialMod(radialProfile, theta, radialModStrength, waveFreq, morphMode);
         const lf = Math.cos(theta + 0.7);
-        const tip = rOut * mod * (0.96 + 0.06 * Math.sin(this.timeElapsed * 8 + i * 1.7));
+        const tip = rOut * mod;
 
         ctx.save();
         ctx.rotate(theta);
