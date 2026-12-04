@@ -1,7 +1,8 @@
 /**
  * [모듈 3] js/formAndColorPlanner.js
- * 역할: GitHub 저장소(GongB/mandara/img 및 img/patterns)에 등록된 실제 파일 목록(shape_manifest.json)을 불러오고,
- *       로마자/한글 파일명 키워드와 가사·자음·모음·노래 분위기를 결합해 최적 Shape와 패턴을 선택합니다.
+ * 역할: GitHub 저장소 에셋(shape_manifest.json) 로드, 로마자·한글 키워드 매칭,
+ *       그리고 선택된 Shape의 기하학적 성격에 맞춰 만다라 대칭 각수(suggestedSymmetry)와
+ *       링 모티프 순서(ringRecipe)를 설계합니다.
  */
 window.MandalaApp = window.MandalaApp || {};
 
@@ -11,7 +12,6 @@ class FormAndColorPlanner {
     this.loadedImages = new Map();
     this.registeredPaths = new Set();
 
-    // 실제 GitHub 파일명에 쓰인 로마자 단어 -> 한글 가사 키워드 매핑
     this.romanizedKeywordMap = {
       bada: ['바다', '파도', '물결'],
       sea: ['바다', '파도', '물결'],
@@ -98,9 +98,7 @@ class FormAndColorPlanner {
     const tags = new Set();
 
     for (const tok of tokens) {
-      if (/[가-힣]/.test(tok)) {
-        tags.add(tok);
-      }
+      if (/[가-힣]/.test(tok)) tags.add(tok);
       for (const [key, korWords] of Object.entries(this.romanizedKeywordMap)) {
         if (tok === key || tok.includes(key)) {
           korWords.forEach(w => tags.add(w));
@@ -130,6 +128,37 @@ class FormAndColorPlanner {
     return this.manifest;
   }
 
+  async importFolderFiles(fileList) {
+    const validExts = /\.(png|jpe?g|webp|svg|gif)$/i;
+    let addedShapes = 0, addedPatterns = 0;
+    const files = Array.from(fileList).filter(f => validExts.test(f.name));
+    files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+
+    for (const file of files) {
+      const relPath = (file.webkitRelativePath || file.name).replace(/\\/g, '/');
+      const isPattern = relPath.toLowerCase().includes('/patterns/') || /^pat[_\-]|^pattern[_\-]/i.test(file.name);
+      const category = isPattern ? 'pattern' : 'shape';
+      const dataUrl = await this._readFileAsDataURL(file);
+      const img = await this._tryLoadImage(dataUrl);
+      if (!img) continue;
+
+      const cleanName = file.name.replace(/\.[^/.]+$/, '');
+      await this._registerItem(category, {
+        id: `folder_${category}_${cleanName}_${Math.floor(Math.random() * 1000)}`,
+        name: file.name,
+        file: relPath,
+        geometryType: 'folder_asset',
+        tileMode: 'repeat',
+        moodTags: this.extractTagsFromFilename(file.name),
+        promptHint: `geometric ${category} reference (${cleanName})`
+      }, img);
+
+      if (category === 'pattern') addedPatterns++;
+      else addedShapes++;
+    }
+    return { addedShapes, addedPatterns };
+  }
+
   addCustomAsset(category, name, dataUrl) {
     const id = `custom_${category}_${Date.now()}_${Math.floor(Math.random() * 100)}`;
     const item = {
@@ -145,13 +174,28 @@ class FormAndColorPlanner {
     return item;
   }
 
+  exportManifestJson() {
+    const cleanList = (arr) => arr.map(item => ({
+      id: item.id,
+      name: item.name,
+      file: item.file.startsWith('data:') ? `img/${item.name}` : item.file,
+      geometryType: item.geometryType || 'github_asset',
+      tileMode: item.tileMode || 'repeat',
+      moodTags: item.moodTags || [],
+      promptHint: item.promptHint || ''
+    }));
+    return {
+      version: '8.0',
+      shapes: cleanList(this.manifest.shapes),
+      patterns: cleanList(this.manifest.patterns)
+    };
+  }
+
   async _registerItem(category, item, preloadedImg = null) {
     const targetList = category === 'pattern' ? this.manifest.patterns : this.manifest.shapes;
     if (this.registeredPaths.has(item.file)) return;
-
     const img = preloadedImg || await this._tryLoadImage(item.file);
     if (!img) return;
-
     this.registeredPaths.add(item.file);
     this.loadedImages.set(item.id, img);
     targetList.push(item);
@@ -166,13 +210,56 @@ class FormAndColorPlanner {
     });
   }
 
+  _readFileAsDataURL(file) {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.readAsDataURL(file);
+    });
+  }
+
+  /**
+   * 선택된 Shape의 이름·성격에 따라 만다라의 대칭 각수(N)와 링 모티프 배합을 도출
+   */
+  deriveShapeMorphology(shapeAsset) {
+    const name = ((shapeAsset && (shapeAsset.id || shapeAsset.name)) || '').toLowerCase();
+
+    if (name.includes('star') || name.includes('byeol') || name.includes('burst') || name.includes('prism')) {
+      return {
+        suggestedSymmetry: 16,
+        ringRecipe: ['flame_3d', 'diamond_mandala', 'beads_3d', 'lotus_petal', 'gate_3d', 'scallop_3d']
+      };
+    }
+    if (name.includes('circle') || name.includes('ring') || name.includes('bada') || name.includes('dal') || name.includes('halo')) {
+      return {
+        suggestedSymmetry: 12,
+        ringRecipe: ['scallop_3d', 'beads_3d', 'lotus_petal', 'concentric_rings', 'gate_3d', 'diamond_mandala']
+      };
+    }
+    if (name.includes('frame') || name.includes('arch') || name.includes('gil') || name.includes('path')) {
+      return {
+        suggestedSymmetry: 8,
+        ringRecipe: ['gate_3d', 'arch_polygon', 'diamond_mandala', 'beads_3d', 'lotus_petal', 'scallop_3d']
+      };
+    }
+    if (name.includes('flower') || name.includes('kkot') || name.includes('bom') || name.includes('leaf')) {
+      return {
+        suggestedSymmetry: 14,
+        ringRecipe: ['lotus_petal', 'scallop_3d', 'beads_3d', 'lotus_petal', 'diamond_mandala', 'flame_3d']
+      };
+    }
+    return {
+      suggestedSymmetry: 12,
+      ringRecipe: ['lotus_petal', 'gate_3d', 'beads_3d', 'diamond_mandala', 'scallop_3d', 'flame_3d']
+    };
+  }
+
   planScene(scene, audioMetrics, globalConfig) {
     if (!scene) return null;
 
     const text = scene.lyricText;
     const jamo = scene.jamoProfile;
 
-    // 1. Shape 선택: 수동 선택 > 가사 키워드 일치 점수 > 컷 순환
     let selectedShape = this.manifest.shapes[0] || null;
     if (globalConfig.shapeSelection && globalConfig.shapeSelection !== 'auto') {
       selectedShape = this.manifest.shapes.find(s => s.id === globalConfig.shapeSelection) || selectedShape;
@@ -194,7 +281,6 @@ class FormAndColorPlanner {
       }
     }
 
-    // 2. 패턴 선택: 없음 / 수동 선택 / 가사 키워드 일치 > 컷 순환
     let selectedPattern = null;
     if (globalConfig.patternSelection === 'none') {
       selectedPattern = null;
@@ -216,7 +302,6 @@ class FormAndColorPlanner {
       selectedPattern = bestPat;
     }
 
-    // 3. 채색 프리셋 선택
     let colorPresetKey = globalConfig.colorThemePreset;
     if (colorPresetKey === 'auto') {
       colorPresetKey = 'sumi_gold';
@@ -231,12 +316,11 @@ class FormAndColorPlanner {
     }
     const activeColorPreset = this.colorPresets[colorPresetKey] || this.colorPresets.sumi_gold;
 
-    // 4. 전개 모드 선택
-    let autoSuggestedMode = 'single';
+    let autoSuggestedMode = 'expand';
     if (text.includes('사라') || text.includes('멀어') || text.includes('밤') || text.includes('기억') || audioMetrics.moodVibe === 'fading') {
       autoSuggestedMode = 'vanish';
-    } else if (text.includes('퍼지') || text.includes('피어') || text.includes('불꽃') || text.includes('빛') || audioMetrics.moodVibe === 'energetic') {
-      autoSuggestedMode = 'expand';
+    } else if (text.includes('고요') || text.includes('머물')) {
+      autoSuggestedMode = 'single';
     }
 
     let effectiveMode = autoSuggestedMode;
@@ -246,6 +330,8 @@ class FormAndColorPlanner {
       effectiveMode = globalConfig.flowModePolicy;
     }
 
+    const shapeMorphology = this.deriveShapeMorphology(selectedShape);
+
     return {
       sceneId: scene.sceneId,
       selectedShape,
@@ -254,7 +340,8 @@ class FormAndColorPlanner {
       activeColorPreset,
       autoSuggestedMode,
       effectiveMode,
-      jamoProfile: jamo
+      jamoProfile: jamo,
+      shapeMorphology
     };
   }
 }

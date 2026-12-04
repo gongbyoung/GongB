@@ -1,5 +1,7 @@
 /**
  * [메인 컨트롤러] js/app.js
+ * 역할: PARAM_SCHEMA 명세표를 순회하여 모든 슬라이더 UI와 shapeConfig를 자동 양방향 바인딩하고,
+ *       오디오·가사·3D Shape 만다라·MP4 녹화 파이프라인을 제어합니다.
  */
 document.addEventListener('DOMContentLoaded', async () => {
   const {
@@ -10,7 +12,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     MandalaShapeConfig,
     MusicMandalaMapper,
     MandalaGenerator,
-    VideoPlayerRecorder
+    VideoPlayerRecorder,
+    PARAM_SCHEMA
   } = window.MandalaApp;
 
   const canvas = document.getElementById('mandalaCanvas');
@@ -25,6 +28,52 @@ document.addEventListener('DOMContentLoaded', async () => {
   const mandalaGenerator = new MandalaGenerator(canvas);
 
   await planner.loadManifest('img/shape_manifest.json');
+
+  // PARAM_SCHEMA 기반 자동 UI 바인딩 및 저장된 값 동기화
+  const syncSchemaToUI = () => {
+    for (const item of PARAM_SCHEMA) {
+      const inputEl = document.getElementById(item.el);
+      const valEl = document.getElementById(item.valEl);
+      if (!inputEl) continue;
+
+      const curVal = shapeConfig[item.key];
+      if (item.type === 'percent' || item.type === 'percentFloat') {
+        inputEl.value = Math.round(curVal * 100);
+      } else {
+        inputEl.value = curVal;
+      }
+
+      if (valEl) {
+        if (item.type === 'percentFloat') valEl.textContent = curVal.toFixed(2);
+        else if (item.type === 'percent') valEl.textContent = Math.round(curVal * 100);
+        else valEl.textContent = curVal;
+      }
+    }
+  };
+
+  for (const item of PARAM_SCHEMA) {
+    const inputEl = document.getElementById(item.el);
+    const valEl = document.getElementById(item.valEl);
+    if (!inputEl) continue;
+
+    inputEl.addEventListener('input', (e) => {
+      const raw = parseFloat(e.target.value);
+      if (item.type === 'int') {
+        shapeConfig[item.key] = Math.round(raw);
+        if (valEl) valEl.textContent = shapeConfig[item.key];
+      } else if (item.type === 'percent') {
+        shapeConfig[item.key] = raw / 100;
+        if (valEl) valEl.textContent = Math.round(raw);
+      } else if (item.type === 'percentFloat') {
+        shapeConfig[item.key] = raw / 100;
+        if (valEl) valEl.textContent = shapeConfig[item.key].toFixed(2);
+      } else {
+        shapeConfig[item.key] = raw;
+        if (valEl) valEl.textContent = raw;
+      }
+    });
+  }
+  syncSchemaToUI();
 
   const shapeSelect = document.getElementById('shapeSelect');
   const patternSelect = document.getElementById('patternSelect');
@@ -72,8 +121,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   const modeLabels = {
     single: '◉ 하나 만들기',
-    expand: '✺ 무한 생성',
-    vanish: '◎ 무한 소멸'
+    expand: '✺ 중심 생성(확산)',
+    vanish: '◎ 중심 소멸(수렴)'
   };
 
   const formatLabels = {
@@ -194,6 +243,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   updateGradientBar();
   playerRecorder.startRenderLoop();
 
+  // 상단 컨트롤 바
   document.getElementById('audioFileInput').addEventListener('change', async (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -262,7 +312,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('exportJsonBtn').addEventListener('click', () => {
     const pkg = promptBuilder.exportProjectPackage(
       {
-        version: '7.0',
+        version: '8.0',
         resolution: shapeConfig.getCanvasDimensions(),
         title: document.getElementById('trackTitle').textContent,
         aspectRatio: shapeConfig.aspectRatio,
@@ -289,6 +339,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     try {
       const data = JSON.parse(await file.text());
       if (data.globalConfig) Object.assign(shapeConfig, data.globalConfig);
+      syncSchemaToUI();
       if (data.scenes && Array.isArray(data.scenes)) {
         const srtText = data.scenes.map((s, idx) => {
           const fmt = (sec) => {
@@ -310,6 +361,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
 
+  // 탭 전환 & 전체화면 스튜디오
   const studioPanel = document.getElementById('tab-shape-pattern');
   let lastNormalTabId = 'tab-lyrics';
 
@@ -350,7 +402,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('backToStageBtn').addEventListener('click', closeStudioFullscreen);
   document.getElementById('saveStudioPresetBtn').addEventListener('click', () => {
     if (shapeConfig.saveToLocalStorage()) {
-      alert('3D 조형·자모·패턴 설정이 브라우저에 저장되었습니다!');
+      alert('3D 조형·Shape 4축·자모 설정이 브라우저에 저장되었습니다!');
     }
   });
 
@@ -379,6 +431,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
+  // 탭 1: 가사 & 자막
   document.querySelectorAll('#lyricsInputModeGroup .seg-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('#lyricsInputModeGroup .seg-btn').forEach(b => b.classList.remove('active'));
@@ -400,145 +453,25 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   document.getElementById('showSubtitleChk').addEventListener('change', e => shapeConfig.showSubtitle = e.target.checked);
   document.getElementById('subtitleModeSelect').addEventListener('change', e => shapeConfig.subtitleMode = e.target.value);
-  document.getElementById('subtitleSizeRange').addEventListener('input', e => {
-    shapeConfig.subtitleSize = parseInt(e.target.value, 10);
-    document.getElementById('subtitleSizeVal').textContent = e.target.value;
-  });
   document.getElementById('safeMarginZoneSelect').addEventListener('change', e => shapeConfig.safeMarginZone = e.target.value);
 
+  // 탭 2: 셀렉트 및 체크박스 바인딩
   document.getElementById('jamoSyncTargetSelect').addEventListener('change', e => shapeConfig.jamoSyncTarget = e.target.value);
   document.getElementById('jamoArtStyleSelect').addEventListener('change', e => shapeConfig.jamoArtStyle = e.target.value);
-  document.getElementById('jamoDeformRange').addEventListener('input', e => {
-    shapeConfig.jamoDeformAmount = parseInt(e.target.value, 10) / 100;
-    document.getElementById('jamoDeformVal').textContent = e.target.value;
-  });
-  document.getElementById('jamoShadowBlurRange').addEventListener('input', e => {
-    shapeConfig.jamoShadowBlur = parseInt(e.target.value, 10);
-    document.getElementById('jamoShadowBlurVal').textContent = e.target.value;
-  });
-  document.getElementById('jamoWeightRange').addEventListener('input', e => {
-    shapeConfig.jamoWeight = parseInt(e.target.value, 10) / 100;
-    document.getElementById('jamoWeightVal').textContent = e.target.value;
-  });
-  document.getElementById('jamoScaleRange').addEventListener('input', e => {
-    shapeConfig.jamoScale = parseFloat(e.target.value);
-    document.getElementById('jamoScaleVal').textContent = e.target.value;
-  });
-  document.getElementById('jamoStrokeRange').addEventListener('input', e => {
-    shapeConfig.jamoStrokeWidth = parseFloat(e.target.value);
-    document.getElementById('jamoStrokeVal').textContent = e.target.value;
-  });
-  document.getElementById('jamoDoubleOffsetRange').addEventListener('input', e => {
-    shapeConfig.jamoDoubleOffset = parseInt(e.target.value, 10);
-    document.getElementById('jamoDoubleOffsetVal').textContent = e.target.value;
-  });
-
   document.getElementById('jamoLayoutSelect').addEventListener('change', e => shapeConfig.jamoLayout = e.target.value);
-  document.getElementById('jamoSelfSpinRange').addEventListener('input', e => {
-    shapeConfig.jamoSelfSpinSpeed = parseFloat(e.target.value);
-    document.getElementById('jamoSelfSpinVal').textContent = e.target.value;
-  });
   document.getElementById('jamoRotationModeSelect').addEventListener('change', e => shapeConfig.jamoRotationMode = e.target.value);
-  document.getElementById('jamoJitterRange').addEventListener('input', e => {
-    shapeConfig.jamoJitter = parseInt(e.target.value, 10) / 100;
-    document.getElementById('jamoJitterVal').textContent = e.target.value;
-  });
-  document.getElementById('jamoInnerHollowRange').addEventListener('input', e => {
-    shapeConfig.jamoInnerHollow = parseInt(e.target.value, 10) / 100;
-    document.getElementById('jamoInnerHollowVal').textContent = e.target.value;
-  });
-  document.getElementById('jamoCountRange').addEventListener('input', e => {
-    shapeConfig.jamoCount = parseInt(e.target.value, 10);
-    document.getElementById('jamoCountVal').textContent = e.target.value;
-  });
   document.getElementById('randomizeJamoSeedBtn').addEventListener('click', () => {
     shapeConfig.jamoRandomSeed = Math.floor(Math.random() * 1000) + 1;
   });
 
   shapeSelect.addEventListener('change', e => { shapeConfig.shapeSelection = e.target.value; lastSceneId = ''; });
   patternSelect.addEventListener('change', e => { shapeConfig.patternSelection = e.target.value; lastSceneId = ''; });
-
-  document.getElementById('customShapeUpload').addEventListener('change', e => {
-    const files = Array.from(e.target.files || []);
-    if (!files.length) return;
-    files.forEach(file => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const item = planner.addCustomAsset('shape', file.name, reader.result);
-        refreshAssetDropdowns();
-        shapeSelect.value = item.id;
-        shapeConfig.shapeSelection = item.id;
-        lastSceneId = '';
-      };
-      reader.readAsDataURL(file);
-    });
-  });
-
   document.getElementById('shapeBlendModeSelect').addEventListener('change', e => shapeConfig.shapeBlendMode = e.target.value);
-  document.getElementById('shapeWeightRange').addEventListener('input', e => {
-    shapeConfig.shapeWeight = parseInt(e.target.value, 10) / 100;
-    document.getElementById('shapeWeightVal').textContent = e.target.value;
-  });
-  document.getElementById('shapeScaleRange').addEventListener('input', e => {
-    shapeConfig.shapeScale = parseFloat(e.target.value);
-    document.getElementById('shapeScaleVal').textContent = e.target.value;
-  });
-  document.getElementById('shapeGammaRange').addEventListener('input', e => {
-    shapeConfig.shapeGamma = parseFloat(e.target.value);
-    document.getElementById('shapeGammaVal').textContent = e.target.value;
-  });
-  document.getElementById('shapeContrastRange').addEventListener('input', e => {
-    shapeConfig.shapeContrast = parseInt(e.target.value, 10) / 100;
-    document.getElementById('shapeContrastVal').textContent = e.target.value;
-  });
-
   document.getElementById('patternTileModeSelect').addEventListener('change', e => shapeConfig.patternTileMode = e.target.value);
-  document.getElementById('patternOpacityRange').addEventListener('input', e => {
-    shapeConfig.patternOpacity = parseInt(e.target.value, 10) / 100;
-    document.getElementById('patternOpacityVal').textContent = e.target.value;
-  });
-  document.getElementById('patternGammaRange').addEventListener('input', e => {
-    shapeConfig.patternGamma = parseFloat(e.target.value);
-    document.getElementById('patternGammaVal').textContent = e.target.value;
-  });
-  document.getElementById('patternScaleRange').addEventListener('input', e => {
-    shapeConfig.patternScale = parseFloat(e.target.value);
-    document.getElementById('patternScaleVal').textContent = e.target.value;
-  });
-
-  // 3D 입체 셰이딩 & 성전 만다라 컨트롤 바인딩
   document.getElementById('skeletonStyleSelect').addEventListener('change', e => shapeConfig.skeletonStyle = e.target.value);
-  document.getElementById('depth3DRange').addEventListener('input', e => {
-    shapeConfig.depth3D = parseInt(e.target.value, 10) / 100;
-    document.getElementById('depth3DVal').textContent = shapeConfig.depth3D.toFixed(2);
-  });
-  document.getElementById('tilt3DRange').addEventListener('input', e => {
-    shapeConfig.tilt3D = parseInt(e.target.value, 10) / 100;
-    document.getElementById('tilt3DVal').textContent = shapeConfig.tilt3D.toFixed(2);
-  });
-  document.getElementById('skeletonOpacityRange').addEventListener('input', e => {
-    shapeConfig.skeletonOpacity = parseInt(e.target.value, 10) / 100;
-    document.getElementById('skeletonOpacityVal').textContent = e.target.value;
-  });
-
-  document.getElementById('symmetryRange').addEventListener('input', e => {
-    shapeConfig.symmetry = parseInt(e.target.value, 10);
-    document.getElementById('symmetryVal').textContent = e.target.value;
-  });
-  document.getElementById('layersRange').addEventListener('input', e => {
-    shapeConfig.layers = parseInt(e.target.value, 10);
-    document.getElementById('layersVal').textContent = e.target.value;
-  });
-  document.getElementById('petalCurveRange').addEventListener('input', e => {
-    shapeConfig.petalCurvature = parseFloat(e.target.value);
-    document.getElementById('petalCurveVal').textContent = e.target.value;
-  });
-  document.getElementById('safeMarginRatioRange').addEventListener('input', e => {
-    shapeConfig.safeMarginRatio = parseInt(e.target.value, 10) / 100;
-    document.getElementById('safeMarginRatioVal').textContent = e.target.value;
-  });
   document.getElementById('showSafeZoneGuideChk').addEventListener('change', e => shapeConfig.showSafeZoneGuide = e.target.checked);
 
+  // 탭 3: 전개 & 전환 방식
   document.querySelectorAll('#flowModePolicyGroup .seg-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('#flowModePolicyGroup .seg-btn').forEach(b => b.classList.remove('active'));
@@ -553,6 +486,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   });
 
+  document.getElementById('transitionModeSelect').addEventListener('change', e => shapeConfig.transitionMode = e.target.value);
+
   document.getElementById('sceneOverrideChk').addEventListener('change', e => {
     const lyricData = lyricsAnalyzer.getSceneAtTime(audioAnalyzer.getCurrentTime());
     if (!lyricData || !lyricData.scene) return;
@@ -562,19 +497,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     lastSceneId = '';
   });
 
-  document.getElementById('flowSpeedRange').addEventListener('input', e => {
-    shapeConfig.flowSpeed = parseFloat(e.target.value);
-    document.getElementById('flowSpeedVal').textContent = e.target.value;
-  });
-  document.getElementById('spawnIntervalRange').addEventListener('input', e => {
-    shapeConfig.spawnInterval = parseFloat(e.target.value);
-    document.getElementById('spawnIntervalVal').textContent = e.target.value;
-  });
-  document.getElementById('spiralTwistRange').addEventListener('input', e => {
-    shapeConfig.spiralTwist = parseFloat(e.target.value);
-    document.getElementById('spiralTwistVal').textContent = e.target.value;
-  });
-
+  // 탭 4: 채색 & 노이즈
   document.getElementById('colorThemePresetSelect').addEventListener('change', e => {
     const val = e.target.value;
     shapeConfig.colorThemePreset = val;
@@ -625,16 +548,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     shapeConfig.noiseLayers.speed = parseFloat(e.target.value);
     document.getElementById('noiseSpeedVal').textContent = e.target.value;
   });
-  document.getElementById('inkTrailRange').addEventListener('input', e => {
-    shapeConfig.inkTrailAlpha = parseInt(e.target.value, 10) / 100;
-    document.getElementById('inkTrailVal').textContent = e.target.value;
-  });
-  document.getElementById('audioColorShiftRange').addEventListener('input', e => {
-    shapeConfig.audioColorShift = parseInt(e.target.value, 10) / 100;
-    document.getElementById('audioColorShiftVal').textContent = e.target.value;
-  });
   document.getElementById('autoSubtitleContrastChk').addEventListener('change', e => shapeConfig.autoSubtitleContrast = e.target.checked);
 
+  // 탭 5: 음악 동조
   document.getElementById('bassGainRange').addEventListener('input', e => {
     musicMapper.syncConfig.bassGain = parseFloat(e.target.value);
     document.getElementById('bassGainVal').textContent = e.target.value;
@@ -666,6 +582,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('beatSpawnLayerChk').addEventListener('change', e => musicMapper.syncConfig.beatSpawnLayer = e.target.checked);
   document.getElementById('beatCharPulseChk').addEventListener('change', e => musicMapper.syncConfig.beatCharPulse = e.target.checked);
 
+  // 탭 6: 프롬프트 & 출력
   document.getElementById('styleLockPositiveInput').addEventListener('input', e => { promptBuilder.positiveLock = e.target.value; lastSceneId = ''; });
   document.getElementById('styleLockNegativeInput').addEventListener('input', e => { promptBuilder.negativeLock = e.target.value; lastSceneId = ''; });
   document.getElementById('seedBaseInput').addEventListener('input', e => { promptBuilder.seedBase = parseInt(e.target.value, 10) || 482910; lastSceneId = ''; });
@@ -689,6 +606,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('resetPresetBtn').addEventListener('click', () => {
     localStorage.removeItem(shapeConfig.storageKey);
     shapeConfig.resetToDefaults();
+    syncSchemaToUI();
     updateGradientBar();
     document.getElementById('exportStatusText').textContent = '설정이 기본값으로 초기화되었습니다.';
   });

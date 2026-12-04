@@ -1,11 +1,62 @@
 /**
  * [모듈 5] js/mandalaShapeConfig.js
+ * 역할: PARAM_SCHEMA(설정 명세표)를 기반으로 모든 UI 컨트롤을 자동 바인딩하고,
+ *       중심 생성·소멸 세대 전환, Shape 4축 심층 연동, 3D 셰이딩, 채색·노이즈·자막 설정을 관리합니다.
  */
 window.MandalaApp = window.MandalaApp || {};
 
+window.MandalaApp.PARAM_SCHEMA = [
+  // 전환 설정
+  { key: 'transitionOverlapSec', el: 'transitionOverlapRange', valEl: 'transitionOverlapVal', type: 'float', default: 1.8 },
+  { key: 'flowSpeed', el: 'flowSpeedRange', valEl: 'flowSpeedVal', type: 'float', default: 1.0 },
+  { key: 'spawnInterval', el: 'spawnIntervalRange', valEl: 'spawnIntervalVal', type: 'float', default: 0.65 },
+  { key: 'spiralTwist', el: 'spiralTwistRange', valEl: 'spiralTwistVal', type: 'float', default: 0.35 },
+
+  // Shape 4축 심층 적용
+  { key: 'shapeSymmetrySync', el: 'shapeSymmetrySyncRange', valEl: 'shapeSymmetrySyncVal', type: 'percent', default: 0.70 },
+  { key: 'shapeMotifWeight', el: 'shapeMotifWeightRange', valEl: 'shapeMotifWeightVal', type: 'percent', default: 0.75 },
+  { key: 'shapeRadialModulation', el: 'shapeRadialModRange', valEl: 'shapeRadialModVal', type: 'percent', default: 0.45 },
+  { key: 'shapeStampRepeat', el: 'shapeStampRepeatRange', valEl: 'shapeStampRepeatVal', type: 'percent', default: 0.40 },
+  { key: 'shapeWeight', el: 'shapeWeightRange', valEl: 'shapeWeightVal', type: 'percent', default: 0.55 },
+  { key: 'shapeScale', el: 'shapeScaleRange', valEl: 'shapeScaleVal', type: 'float', default: 1.0 },
+  { key: 'shapeGamma', el: 'shapeGammaRange', valEl: 'shapeGammaVal', type: 'float', default: 1.35 },
+  { key: 'shapeContrast', el: 'shapeContrastRange', valEl: 'shapeContrastVal', type: 'percent', default: 1.15 },
+
+  // 패턴
+  { key: 'patternOpacity', el: 'patternOpacityRange', valEl: 'patternOpacityVal', type: 'percent', default: 0.24 },
+  { key: 'patternGamma', el: 'patternGammaRange', valEl: 'patternGammaVal', type: 'float', default: 1.55 },
+  { key: 'patternScale', el: 'patternScaleRange', valEl: 'patternScaleVal', type: 'float', default: 1.0 },
+
+  // 3D 셰이딩 & 골격
+  { key: 'depth3D', el: 'depth3DRange', valEl: 'depth3DVal', type: 'percentFloat', default: 0.85 },
+  { key: 'tilt3D', el: 'tilt3DRange', valEl: 'tilt3DVal', type: 'percentFloat', default: 0.35 },
+  { key: 'skeletonOpacity', el: 'skeletonOpacityRange', valEl: 'skeletonOpacityVal', type: 'percent', default: 0.90 },
+  { key: 'symmetry', el: 'symmetryRange', valEl: 'symmetryVal', type: 'int', default: 12 },
+  { key: 'layers', el: 'layersRange', valEl: 'layersVal', type: 'int', default: 6 },
+  { key: 'petalCurvature', el: 'petalCurveRange', valEl: 'petalCurveVal', type: 'float', default: 0.68 },
+  { key: 'safeMarginRatio', el: 'safeMarginRatioRange', valEl: 'safeMarginRatioVal', type: 'percent', default: 0.24 },
+
+  // 아티스트 자모
+  { key: 'jamoDeformAmount', el: 'jamoDeformRange', valEl: 'jamoDeformVal', type: 'percent', default: 0.50 },
+  { key: 'jamoWeight', el: 'jamoWeightRange', valEl: 'jamoWeightVal', type: 'percent', default: 0.35 },
+  { key: 'jamoSelfSpinSpeed', el: 'jamoSelfSpinRange', valEl: 'jamoSelfSpinVal', type: 'float', default: 0.70 },
+  { key: 'jamoShadowBlur', el: 'jamoShadowBlurRange', valEl: 'jamoShadowBlurVal', type: 'int', default: 12 },
+  { key: 'jamoStrokeWidth', el: 'jamoStrokeRange', valEl: 'jamoStrokeVal', type: 'float', default: 1.4 },
+  { key: 'jamoDoubleOffset', el: 'jamoDoubleOffsetRange', valEl: 'jamoDoubleOffsetVal', type: 'int', default: 4 },
+  { key: 'jamoScale', el: 'jamoScaleRange', valEl: 'jamoScaleVal', type: 'float', default: 0.70 },
+  { key: 'jamoCount', el: 'jamoCountRange', valEl: 'jamoCountVal', type: 'int', default: 8 },
+  { key: 'jamoJitter', el: 'jamoJitterRange', valEl: 'jamoJitterVal', type: 'percent', default: 0.20 },
+  { key: 'jamoInnerHollow', el: 'jamoInnerHollowRange', valEl: 'jamoInnerHollowVal', type: 'percent', default: 0.36 },
+
+  // 채색 & 자막
+  { key: 'inkTrailAlpha', el: 'inkTrailRange', valEl: 'inkTrailVal', type: 'percent', default: 0.24 },
+  { key: 'audioColorShift', el: 'audioColorShiftRange', valEl: 'audioColorShiftVal', type: 'percent', default: 0.15 },
+  { key: 'subtitleSize', el: 'subtitleSizeRange', valEl: 'subtitleSizeVal', type: 'int', default: 48 }
+];
+
 class MandalaShapeConfig {
   constructor() {
-    this.storageKey = 'mandala_studio_v7_3d_modular_preset';
+    this.storageKey = 'mandala_studio_v8_schema_preset';
     this.resetToDefaults();
     this.loadFromLocalStorage();
   }
@@ -13,57 +64,30 @@ class MandalaShapeConfig {
   resetToDefaults() {
     this.aspectRatio = '16:9';
 
-    // Shape & 패턴 + 감마/대비 세선화 필터
-    this.shapeSelection = 'auto';
-    this.shapeWeight = 0.65;
-    this.shapeScale = 1.0;
-    this.shapeBlendMode = 'screen';
-    this.shapeGamma = 1.35;
-    this.shapeContrast = 1.15;
+    // PARAM_SCHEMA 기본값 일괄 주입
+    for (const item of window.MandalaApp.PARAM_SCHEMA) {
+      this[item.key] = item.default;
+    }
 
+    // 선택형(Select / Checkbox) 설정
+    this.shapeSelection = 'auto';
+    this.shapeBlendMode = 'screen';
     this.patternSelection = 'auto';
     this.patternTileMode = 'auto';
-    this.patternOpacity = 0.24;
-    this.patternScale = 1.0;
-    this.patternGamma = 1.55;
 
-    // 아티스트 자모 (3D 만다라 구조와 어우러지는 보조·장식 레이어)
     this.jamoSyncTarget = 'active_char_first';
     this.jamoArtStyle = 'seal_abstract';
-    this.jamoDeformAmount = 0.50;
-    this.jamoShadowBlur = 12;
-    this.jamoWeight = 0.35;
-    this.jamoScale = 0.70;
-    this.jamoStrokeWidth = 1.4;
-    this.jamoDoubleOffset = 4;
-
     this.jamoLayout = 'orbit_constellation';
     this.jamoRotationMode = 'tangential';
-    this.jamoSelfSpinSpeed = 0.70;
-    this.jamoJitter = 0.20;
-    this.jamoInnerHollow = 0.36;
-    this.jamoCount = 8;
     this.jamoRandomSeed = 17;
 
-    // 3D 입체 셰이딩 & 성전 만다라 링 설정 (v10 융합 핵심)
     this.skeletonStyle = 'sacred_3d_temple';
-    this.depth3D = 0.80;
-    this.tilt3D = 0.35;
-    this.skeletonOpacity = 0.92;
-    this.symmetry = 12;
-    this.layers = 6;
-    this.petalCurvature = 0.68;
     this.safeMarginZone = 'bottom';
-    this.safeMarginRatio = 0.24;
     this.showSafeZoneGuide = true;
 
-    // 전개 모드
     this.flowModePolicy = 'auto';
-    this.flowSpeed = 1.0;
-    this.spawnInterval = 0.65;
-    this.spiralTwist = 0.35;
+    this.transitionMode = 'dual_wave'; // 'dual_wave' | 'center_emerge' | 'center_vanish'
 
-    // 예술 채색
     this.colorThemePreset = 'auto';
     this.gradientGraph = {
       type: 'radial',
@@ -84,14 +108,9 @@ class MandalaShapeConfig {
       speed: 0.4
     };
 
-    this.inkTrailAlpha = 0.24;
-    this.audioColorShift = 0.15;
     this.autoSubtitleContrast = true;
-
-    // 자막 연출
     this.showSubtitle = true;
     this.subtitleMode = 'single_char_cut';
-    this.subtitleSize = 48;
 
     this.currentGradientStops = JSON.parse(JSON.stringify(this.gradientGraph.stops));
   }
@@ -102,7 +121,7 @@ class MandalaShapeConfig {
       ? plan.activeColorPreset.stops
       : this.gradientGraph.stops;
 
-    const rate = Math.min(1, dt * 3.5);
+    const rate = Math.min(1, dt * 2.2); // 세대 전환과 어우러지도록 부드러운 색상 이행
     for (let i = 0; i < 4; i++) {
       const cur = this.currentGradientStops[i];
       const tgt = targetStops[i] || targetStops[targetStops.length - 1];

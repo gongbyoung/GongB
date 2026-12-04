@@ -22,7 +22,7 @@ class ZImagePromptBuilder {
       ? 'centrifugal radiating expansion'
       : (plan.effectiveMode === 'vanish' ? 'centripetal inward convergence' : 'centered monolithic stillness');
 
-    return `${this.positiveLock}, ${shapeHint}${patternHint}, ${jamoHint}, ${flowHint}, ${colorHint}, ${marginHint}`;
+    return `${this.positiveLock}, ${shapeHint}${patternHint}, ${jamoHint}, ${flowHint}, 3D layered temple mandala, ${colorHint}, ${marginHint}`;
   }
 
   exportProjectPackage(projectMeta, globalConfig, scenes, planner, shapeConfig) {
@@ -34,28 +34,26 @@ class ZImagePromptBuilder {
         endTime: sc.endTime,
         lyricText: sc.lyricText,
         jamoProfile: {
+          orderedConsonants: sc.jamoProfile.orderedConsonants,
           dominantConsonants: sc.jamoProfile.dominantConsonants,
-          dominantVowels: sc.jamoProfile.dominantVowels,
-          axisDirection: sc.jamoProfile.axisDirection,
-          strokeGeometry: sc.jamoProfile.strokeGeometry
+          dominantVowels: sc.jamoProfile.dominantVowels
         },
         overallForm: {
           shapeAsset: plan.selectedShape ? plan.selectedShape.file : null,
           patternAsset: plan.selectedPattern ? plan.selectedPattern.file : null,
-          shapeWeight: shapeConfig.shapeWeight,
-          shapeScale: shapeConfig.shapeScale,
-          patternOpacity: shapeConfig.patternOpacity,
-          skeletonStyle: shapeConfig.skeletonStyle,
-          skeletonOpacity: shapeConfig.skeletonOpacity,
-          jamoArtStyle: shapeConfig.jamoArtStyle,
-          jamoLayout: shapeConfig.jamoLayout,
-          jamoWeight: shapeConfig.jamoWeight,
-          symmetry: shapeConfig.symmetry,
-          layers: shapeConfig.layers
+          shape4Axis: {
+            symmetrySync: shapeConfig.shapeSymmetrySync,
+            motifWeight: shapeConfig.shapeMotifWeight,
+            radialModulation: shapeConfig.shapeRadialModulation,
+            stampRepeat: shapeConfig.shapeStampRepeat
+          },
+          depth3D: shapeConfig.depth3D,
+          tilt3D: shapeConfig.tilt3D
         },
         flowMode: {
           effectiveMode: plan.effectiveMode,
-          manualOverride: sc.manualOverride
+          transitionMode: shapeConfig.transitionMode,
+          transitionOverlapSec: shapeConfig.transitionOverlapSec
         },
         coloring: {
           preset: plan.colorPresetKey,
