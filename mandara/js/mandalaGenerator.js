@@ -1,8 +1,7 @@
 /**
  * [모듈 7] js/mandalaGenerator.js
- * 역할: 동심원 물결식 출렁임과 동일 무늬의 단순 스케일 복제 연쇄를 제거하고,
- *       정교한 3D 입체 셰이딩 성전 만다라, 세대 간 중심 생성·소멸 교차 전환,
- *       Shape 변형·자모 연결 회전·오목볼록 틀 재연결·네온·수채화/유화/점묘화 질감을 렌더링합니다.
+ * 역할: 배경 채색과 분리된 '만다라 전용 경계선 색 + 내부 채색(4색 팔레트 · 방사형 그라디언트 · 3D 입체 셰이딩)'을
+ *       연꽃잎·관문·구슬·다이아몬드·가리비·삼각성전 코어 및 자모 연결 구조에 적용합니다.
  */
 window.MandalaApp = window.MandalaApp || {};
 
@@ -222,21 +221,52 @@ class MandalaGenerator {
     return `rgb(${r}, ${g}, ${b})`;
   }
 
-  _paint3D(ctx, baseHex, rimHex, alpha, lineWidth, lightFactor, zElev, depth3D) {
+  /**
+   * 만다라 전용 경계선(stroke) + 내부 채색(fill) 3D 셰이딩 렌더러
+   * shapeConfig.mandalaFillStyle ('radial_petal_grad' | 'solid_faceted' | 'wire_only'),
+   * mandalaFillOpacity, mandalaStrokeWidth, mandalaStrokeOpacity, currentMandalaStroke 적용
+   */
+  _paint3D(ctx, baseHex, rimHex, alpha, lineWidthScale, lightFactor, zElev, depth3D, shapeConfig = {}, gradBounds = null) {
+    const fillStyleMode = shapeConfig.mandalaFillStyle || 'radial_petal_grad';
+    const fillOpacity = shapeConfig.mandalaFillOpacity ?? 0.86;
+    const strokeW = (shapeConfig.mandalaStrokeWidth ?? 1.6) * lineWidthScale;
+    const strokeOpacity = shapeConfig.mandalaStrokeOpacity ?? 0.92;
+    const richness = shapeConfig.mandalaColorRichness ?? 0.65;
+    const strokeColor = shapeConfig.currentMandalaStroke || rimHex || '#ffd98a';
+
     const zBias = (zElev - 0.5) * 18 * depth3D;
-    const shaded = this._shadeColor(baseHex, lightFactor * 22 * depth3D + zBias);
+    const mainShaded = this._shadeColor(baseHex, lightFactor * 22 * depth3D + zBias);
 
     ctx.save();
-    ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
-    ctx.fillStyle = shaded;
-    ctx.fill();
 
-    if (lineWidth > 0) {
-      ctx.strokeStyle = this._shadeColor(rimHex || '#ffffff', 16 * depth3D);
-      ctx.lineWidth = lineWidth;
+    // 1. 내부 채색(Fill)
+    if (fillStyleMode !== 'wire_only' && fillOpacity > 0.01) {
+      ctx.globalAlpha = Math.max(0, Math.min(1, alpha * fillOpacity));
+
+      if (fillStyleMode === 'radial_petal_grad' && gradBounds && richness > 0.02) {
+        const { rStart, rEnd, innerHex } = gradBounds;
+        const innerCol = this._shadeColor(innerHex || baseHex, -12 * richness + zBias * 0.5);
+        const outerCol = this._shadeColor(baseHex, (lightFactor * 26 * depth3D) + 14 * richness);
+        const grad = ctx.createLinearGradient(rStart, 0, rEnd, 0);
+        grad.addColorStop(0, innerCol);
+        grad.addColorStop(0.62, mainShaded);
+        grad.addColorStop(1, outerCol);
+        ctx.fillStyle = grad;
+      } else {
+        ctx.fillStyle = mainShaded;
+      }
+      ctx.fill();
+    }
+
+    // 2. 경계선(Stroke)
+    if (strokeW > 0.05 && strokeOpacity > 0.01) {
+      ctx.globalAlpha = Math.max(0, Math.min(1, alpha * strokeOpacity));
+      ctx.strokeStyle = this._shadeColor(strokeColor, lightFactor * 12 * depth3D);
+      ctx.lineWidth = strokeW;
       ctx.lineJoin = 'round';
       ctx.stroke();
     }
+
     ctx.restore();
   }
 
@@ -379,7 +409,7 @@ class MandalaGenerator {
     }
 
     if (isStudioPreview) {
-      this._drawCompositeMandalaUnit(ctx, cx, cy, baseMaxRadius, 1.0, 1.0, mappedParams.rotationAngle, shapeConfig, mappedParams, lyricData, plan, planner, shapeConfig.currentGradientStops.map(s => s.color), true);
+      this._drawCompositeMandalaUnit(ctx, cx, cy, baseMaxRadius, 1.0, 1.0, mappedParams.rotationAngle, shapeConfig, mappedParams, lyricData, plan, planner, true);
     } else {
       this._renderGenerationsWithoutScaleClone(ctx, cx, cy, baseMaxRadius, shapeConfig, mappedParams, planner, dt);
     }
@@ -408,8 +438,6 @@ class MandalaGenerator {
   }
 
   _renderGenerationsWithoutScaleClone(ctx, cx, cy, baseMaxRadius, shapeConfig, mappedParams, planner, dt) {
-    const paletteColors = shapeConfig.currentGradientStops.map(s => s.color);
-
     if (this.outgoingGeneration) {
       const outGen = this.outgoingGeneration;
       const p = outGen.exitProgress;
@@ -433,7 +461,7 @@ class MandalaGenerator {
         outAlpha,
         outRot,
         shapeConfig, mappedParams,
-        outGen.lyricData, outGen.plan, planner, paletteColors,
+        outGen.lyricData, outGen.plan, planner,
         false
       );
     }
@@ -454,7 +482,7 @@ class MandalaGenerator {
         entryAlpha,
         entryRot,
         shapeConfig, mappedParams,
-        curGen.lyricData, curGen.plan, planner, paletteColors,
+        curGen.lyricData, curGen.plan, planner,
         true
       );
     }
@@ -466,7 +494,7 @@ class MandalaGenerator {
     const pulseSpeed = shapeConfig.neonPulseSpeed ?? 1.2;
     const pulse = 0.90 + 0.10 * Math.sin(this.timeElapsed * pulseSpeed * Math.PI * 2);
 
-    let neonHex = shapeConfig.currentGradientStops[2]?.color || '#6ae4ff';
+    let neonHex = shapeConfig.currentMandalaStroke || shapeConfig.currentGradientStops[2]?.color || '#6ae4ff';
     if (shapeConfig.neonColorMode === 'cyber_cyan') neonHex = '#38f8ff';
     else if (shapeConfig.neonColorMode === 'plasma_magenta') neonHex = '#ff4fd8';
     else if (shapeConfig.neonColorMode === 'solar_gold') neonHex = '#ffd15c';
@@ -650,12 +678,16 @@ class MandalaGenerator {
     ctx.restore();
   }
 
-  _drawCompositeMandalaUnit(ctx, cx, cy, radius, scaleRatio, alpha, rotation, shapeConfig, mappedParams, lyricData, plan, planner, paletteColors, includeJamo = true) {
+  _drawCompositeMandalaUnit(ctx, cx, cy, radius, scaleRatio, alpha, rotation, shapeConfig, mappedParams, lyricData, plan, planner, includeJamo = true) {
     if (radius < 6 || alpha <= 0.01) return;
 
     const inc = shapeConfig.includeLayers || {};
     const depth3D = shapeConfig.depth3D ?? 0.85;
     const tilt3D = shapeConfig.tilt3D ?? 0.30;
+
+    // 만다라 전용 내부 채색 4색 & 경계선 색 로드
+    const mandalaPalette = shapeConfig.currentMandalaColors || ['#1e3a5f', '#2e6f95', '#d97742', '#f4d58d'];
+    const rimHex = shapeConfig.currentMandalaStroke || '#ffd98a';
 
     const tiltX = 1.0 - tilt3D * 0.12;
     const tiltY = 1.0 - tilt3D * 0.08;
@@ -664,8 +696,6 @@ class MandalaGenerator {
     ctx.translate(cx, cy);
     ctx.scale(tiltX, tiltY);
     ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
-
-    const rimHex = paletteColors[3] || '#f8fafc';
 
     let adjustedShapeImg = null;
     let radialProfile = null;
@@ -691,6 +721,7 @@ class MandalaGenerator {
       effectiveSymmetry = Math.max(4, Math.min(24, blended % 2 === 0 ? blended : blended + 1));
     }
 
+    // 1. 3D 만다라 층위별 채색 & 경계선 렌더링
     if (inc.temple3D !== false && shapeConfig.skeletonStyle !== 'none' && shapeConfig.skeletonOpacity > 0.01) {
       if (depth3D > 0.05) {
         ctx.save();
@@ -718,8 +749,8 @@ class MandalaGenerator {
         const zElev = Math.max(0.1, Math.min(1.0, 0.25 + (1 - ratio) * 0.75));
         const dir = l % 2 === 0 ? 1 : -1;
 
-        const baseHex = paletteColors[l % paletteColors.length] || '#2b3648';
-        const accentHex = paletteColors[(l + 2) % paletteColors.length] || '#c86d51';
+        const baseHex = mandalaPalette[(l - 1) % mandalaPalette.length];
+        const accentHex = mandalaPalette[(l + 1) % mandalaPalette.length];
         const zShift = (zElev - 0.5) * 14 * depth3D;
 
         ctx.save();
@@ -769,9 +800,10 @@ class MandalaGenerator {
       }
       ctx.restore();
 
-      this._draw3DCenterTempleCore(ctx, radius * 0.22, paletteColors, rimHex, rotation, depth3D);
+      this._draw3DCenterTempleCore(ctx, radius * 0.22, mandalaPalette, rimHex, rotation, depth3D, shapeConfig);
     }
 
+    // 2. 중앙 기준 GitHub Shape 레이어
     if (adjustedShapeImg && shapeConfig.shapeWeight > 0.02) {
       ctx.save();
       ctx.rotate(rotation * 0.35);
@@ -782,14 +814,15 @@ class MandalaGenerator {
       ctx.restore();
     }
 
+    // 3. 자모 필드 & 점 연결 중심 회전 & 오목/볼록 틀 재연결 (만다라 경계선·내부 색과 조화)
     if (includeJamo && plan && plan.jamoProfile) {
-      this._renderJamoSuite(ctx, radius, rotation, lyricData, plan.jamoProfile, shapeConfig, paletteColors, depth3D);
+      this._renderJamoSuite(ctx, radius, rotation, lyricData, plan.jamoProfile, shapeConfig, mandalaPalette, rimHex, depth3D);
     }
 
     ctx.restore();
   }
 
-  _renderJamoSuite(ctx, radius, rotation, lyricData, jamoProfile, shapeConfig, paletteColors, depth3D) {
+  _renderJamoSuite(ctx, radius, rotation, lyricData, jamoProfile, shapeConfig, mandalaPalette, rimHex, depth3D) {
     const inc = shapeConfig.includeLayers || {};
     const needWeb = inc.jamoPointWeb !== false && (shapeConfig.jamoConnectAlpha ?? 0.55) > 0.01;
     const needFrame = inc.concaveFrame !== false && (shapeConfig.frameReconnectAlpha ?? 0.50) > 0.01;
@@ -813,8 +846,8 @@ class MandalaGenerator {
     }
     if (!tokens.length) tokens = ['ㅇ', 'ㅁ', 'ㄹ', 'ㅅ'];
 
-    const mainColor = paletteColors[3] || '#f8fafc';
-    const accentColor = paletteColors[2] || '#c86d51';
+    const mainColor = rimHex || mandalaPalette[3] || '#f8fafc';
+    const accentColor = mandalaPalette[2] || '#d97742';
     const count = shapeConfig.jamoCount;
     const innerR = radius * shapeConfig.jamoInnerHollow;
     const outerR = radius * 1.02;
@@ -1118,11 +1151,14 @@ class MandalaGenerator {
       ctx.rect(-s, -s, 2 * s, 2 * s);
       ctx.rect(-s * 0.88, -s * 0.88, s * 1.76, s * 1.76);
       ctx.save();
-      ctx.fillStyle = this._shadeColor(baseHex, 14 * depth3D);
-      ctx.globalAlpha = 0.88;
-      ctx.fill('evenodd');
+      if (shapeConfig.mandalaFillStyle !== 'wire_only') {
+        ctx.fillStyle = this._shadeColor(baseHex, 14 * depth3D);
+        ctx.globalAlpha = shapeConfig.mandalaFillOpacity ?? 0.86;
+        ctx.fill('evenodd');
+      }
+      ctx.globalAlpha = shapeConfig.mandalaStrokeOpacity ?? 0.92;
       ctx.strokeStyle = rimHex;
-      ctx.lineWidth = 1.2;
+      ctx.lineWidth = shapeConfig.mandalaStrokeWidth ?? 1.6;
       ctx.stroke();
       ctx.restore();
 
@@ -1133,7 +1169,7 @@ class MandalaGenerator {
         for (let j = 0; j < 3; j++) {
           ctx.beginPath();
           ctx.rect(s + j * gStep - 1, -ws[j], gStep + 1, 2 * ws[j]);
-          this._paint3D(ctx, j % 2 === 0 ? accentHex : baseHex, rimHex, 0.9, 0.9, sideLight - j * 0.15, zElev, depth3D);
+          this._paint3D(ctx, j % 2 === 0 ? accentHex : baseHex, rimHex, 0.92, 0.85, sideLight - j * 0.15, zElev, depth3D, shapeConfig);
         }
         ctx.restore();
       }
@@ -1144,8 +1180,8 @@ class MandalaGenerator {
       const count = symmetry * 2;
       ctx.beginPath();
       ctx.arc(0, 0, rm, 0, Math.PI * 2);
-      ctx.strokeStyle = this._withAlpha(rimHex, 0.45);
-      ctx.lineWidth = 0.9;
+      ctx.strokeStyle = this._withAlpha(rimHex, (shapeConfig.mandalaStrokeOpacity ?? 0.92) * 0.55);
+      ctx.lineWidth = Math.max(0.6, (shapeConfig.mandalaStrokeWidth ?? 1.6) * 0.6);
       ctx.stroke();
 
       for (let i = 0; i < count; i++) {
@@ -1154,7 +1190,7 @@ class MandalaGenerator {
         const lf = Math.cos(a + 0.8);
         ctx.beginPath();
         ctx.arc(Math.cos(a) * rm * mod, Math.sin(a) * rm * mod, Math.max(2.5, band * 0.22 * mod), 0, Math.PI * 2);
-        this._paint3D(ctx, i % 2 === 0 ? rimHex : accentHex, rimHex, 0.92, 0.7, lf, zElev + 0.15, depth3D);
+        this._paint3D(ctx, i % 2 === 0 ? rimHex : accentHex, rimHex, 0.94, 0.65, lf, zElev + 0.15, depth3D, shapeConfig);
       }
       return;
     }
@@ -1174,7 +1210,7 @@ class MandalaGenerator {
         ctx.moveTo(Math.cos(a0) * rIn, Math.sin(a0) * rIn);
         ctx.quadraticCurveTo(Math.cos(am) * ctrl, Math.sin(am) * ctrl, Math.cos(a1) * rIn, Math.sin(a1) * rIn);
         ctx.closePath();
-        this._paint3D(ctx, i % 2 === 0 ? baseHex : accentHex, rimHex, 0.86, 1.0, lf, zElev, depth3D);
+        this._paint3D(ctx, i % 2 === 0 ? baseHex : accentHex, rimHex, 0.90, 0.9, lf, zElev, depth3D, shapeConfig, { rStart: rIn, rEnd: rOut, innerHex: accentHex });
       }
       return;
     }
@@ -1196,7 +1232,7 @@ class MandalaGenerator {
         ctx.bezierCurveTo(rIn + band * 0.7, -w * 0.9, rIn + band * 0.5, -w * 0.1, tip, w * 0.35);
         ctx.bezierCurveTo(rIn + band * 0.55, w * 0.6, rIn + band * 0.2, w, rIn, w);
         ctx.closePath();
-        this._paint3D(ctx, accentHex, rimHex, 0.85, 0.9, lf, zElev, depth3D);
+        this._paint3D(ctx, accentHex, rimHex, 0.88, 0.85, lf, zElev, depth3D, shapeConfig, { rStart: rIn, rEnd: tip, innerHex: baseHex });
         ctx.restore();
       }
       return;
@@ -1213,8 +1249,8 @@ class MandalaGenerator {
         else ctx.lineTo(px, py);
       }
       ctx.closePath();
-      ctx.strokeStyle = this._withAlpha(rimHex, 0.72);
-      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = this._withAlpha(rimHex, shapeConfig.mandalaStrokeOpacity ?? 0.92);
+      ctx.lineWidth = shapeConfig.mandalaStrokeWidth ?? 1.6;
       ctx.stroke();
 
       for (let i = 0; i < symmetry; i++) {
@@ -1222,7 +1258,7 @@ class MandalaGenerator {
         const mod = this._sampleRadialMod(radialProfile, a, radialModStrength * 0.75, waveFreq, morphMode);
         ctx.beginPath();
         ctx.arc(Math.cos(a) * rOut * mod, Math.sin(a) * rOut * mod, 3.0 + filigree * 1.2, 0, Math.PI * 2);
-        this._paint3D(ctx, accentHex, rimHex, 0.9, 0.8, Math.cos(a + 0.8), zElev, depth3D);
+        this._paint3D(ctx, accentHex, rimHex, 0.92, 0.75, Math.cos(a + 0.8), zElev, depth3D, shapeConfig);
       }
       return;
     }
@@ -1238,7 +1274,7 @@ class MandalaGenerator {
         else ctx.lineTo(px, py);
       }
       ctx.closePath();
-      this._paint3D(ctx, baseHex, rimHex, 0.35, 1.5, 0.5, zElev, depth3D);
+      this._paint3D(ctx, baseHex, rimHex, 0.48, 1.1, 0.5, zElev, depth3D, shapeConfig);
       return;
     }
 
@@ -1256,12 +1292,13 @@ class MandalaGenerator {
         ctx.lineTo(rOut * mod, 0);
         ctx.lineTo(Math.cos(halfAngle) * rm * mod, Math.sin(halfAngle) * rm * mod);
         ctx.closePath();
-        this._paint3D(ctx, accentHex, rimHex, 0.78, 1.1, lf, zElev, depth3D);
+        this._paint3D(ctx, accentHex, rimHex, 0.86, 0.95, lf, zElev, depth3D, shapeConfig, { rStart: rIn * 0.85, rEnd: rOut * mod, innerHex: baseHex });
         ctx.restore();
       }
       return;
     }
 
+    // 기본: 다중 중첩 연꽃 꽃잎 (내부 방사형 그라디언트 채색 + 경계선 색)
     const spread = step * 0.46 * curve;
 
     for (let i = 0; i < symmetry; i++) {
@@ -1293,7 +1330,7 @@ class MandalaGenerator {
       ctx.quadraticCurveTo(Math.cos(-spread) * ctrlR, Math.sin(-spread) * ctrlR, modOut, 0);
       ctx.quadraticCurveTo(Math.cos(spread) * ctrlR, Math.sin(spread) * ctrlR, rIn * 0.78, 0);
       ctx.closePath();
-      this._paint3D(ctx, baseHex, rimHex, 0.76, 1.2, lf * 0.85, zElev, depth3D);
+      this._paint3D(ctx, baseHex, rimHex, 0.86, 1.0, lf * 0.85, zElev, depth3D, shapeConfig, { rStart: rIn * 0.78, rEnd: modOut, innerHex: accentHex });
 
       const innerSpread = spread * 0.58;
       const innerOut = rIn + (modOut - rIn) * 0.82;
@@ -1302,15 +1339,16 @@ class MandalaGenerator {
       ctx.quadraticCurveTo(Math.cos(-innerSpread) * ctrlR, Math.sin(-innerSpread) * ctrlR, innerOut, 0);
       ctx.quadraticCurveTo(Math.cos(innerSpread) * ctrlR, Math.sin(innerSpread) * ctrlR, rIn * 0.85, 0);
       ctx.closePath();
-      this._paint3D(ctx, accentHex, rimHex, 0.82, 0.8, lf + 0.25, zElev + 0.12, depth3D);
+      this._paint3D(ctx, accentHex, rimHex, 0.90, 0.75, lf + 0.25, zElev + 0.12, depth3D, shapeConfig, { rStart: rIn * 0.85, rEnd: innerOut, innerHex: baseHex });
 
       ctx.restore();
     }
   }
 
-  _draw3DCenterTempleCore(ctx, coreR, paletteColors, rimHex, rotation, depth3D) {
-    const baseHex = paletteColors[1] || '#2b3648';
-    const accentHex = paletteColors[2] || '#c86d51';
+  _draw3DCenterTempleCore(ctx, coreR, mandalaPalette, rimHex, rotation, depth3D, shapeConfig = {}) {
+    const baseHex = mandalaPalette[0] || '#1e3a5f';
+    const accentHex = mandalaPalette[2] || '#d97742';
+    const coreHighlight = mandalaPalette[3] || '#f4d58d';
 
     ctx.save();
     ctx.rotate(-rotation * 0.55);
@@ -1325,7 +1363,7 @@ class MandalaGenerator {
         else ctx.lineTo(x, y);
       }
       ctx.closePath();
-      this._paint3D(ctx, d === 0 ? accentHex : baseHex, rimHex, 0.78, 1.1, d === 0 ? 0.75 : -0.25, 0.85, depth3D);
+      this._paint3D(ctx, d === 0 ? accentHex : baseHex, rimHex, 0.86, 0.95, d === 0 ? 0.75 : -0.25, 0.85, depth3D, shapeConfig);
     }
 
     for (let i = 0; i < 8; i++) {
@@ -1337,13 +1375,13 @@ class MandalaGenerator {
       ctx.quadraticCurveTo(coreR * 0.35, -coreR * 0.22, coreR * 0.56, 0);
       ctx.quadraticCurveTo(coreR * 0.35, coreR * 0.22, coreR * 0.15, 0);
       ctx.closePath();
-      this._paint3D(ctx, accentHex, rimHex, 0.9, 0.8, Math.cos(a + 0.8), 0.95, depth3D);
+      this._paint3D(ctx, accentHex, rimHex, 0.92, 0.75, Math.cos(a + 0.8), 0.95, depth3D, shapeConfig, { rStart: coreR * 0.15, rEnd: coreR * 0.56, innerHex: baseHex });
       ctx.restore();
     }
 
     ctx.beginPath();
     ctx.arc(0, 0, coreR * 0.16, 0, Math.PI * 2);
-    this._paint3D(ctx, rimHex, rimHex, 0.95, 0.8, 1.0, 1.0, depth3D);
+    this._paint3D(ctx, coreHighlight, rimHex, 0.96, 0.8, 1.0, 1.0, depth3D, shapeConfig);
 
     ctx.restore();
   }
