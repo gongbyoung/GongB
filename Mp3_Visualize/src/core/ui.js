@@ -1,0 +1,248 @@
+/**
+ * src/core/ui.js
+ * 레지스트리 스키마 기반 동적 컨트롤 UI 생성 & 글로벌 플레이바/파형/비율 바인딩
+ */
+import { store } from './store.js';
+import { eventBus } from './event-bus.js';
+import { audioEngine } from './audio.js';
+import { stageManager } from './stage.js';
+import { getBaseRenderers, getOverlayRenderers, getRendererById } from '../renderer/registry.js';
+import { formatPlayTime } from './utils.js';
+
+export function initUI() {
+  renderModeButtons();
+  renderOverlayToggles();
+  renderModeControls(store.getState().activeBaseMode);
+  bindGlobalControls();
+  bindPlaybar();
+
+  eventBus.on('mode:baseChanged', (state) => {
+    renderModeControls(state.activeBaseMode);
+  });
+}
+
+function renderModeButtons() {
+  const listEl = document.getElementById('baseModeList');
+  if (!listEl) return;
+  listEl.innerHTML = '';
+
+  const activeId = store.getState().activeBaseMode;
+  getBaseRenderers().forEach((Cls) => {
+    const { id, name } = Cls.meta;
+    const li = document.createElement('li');
+    li.className = `sketch-btn ${id === activeId ? 'active' : ''}`;
+    li.textContent = name;
+    li.dataset.mode = id;
+    li.addEventListener('click', () => {
+      listEl.querySelectorAll('.sketch-btn').forEach((el) => el.classList.remove('active'));
+      li.classList.add('active');
+      stageManager.switchBaseMode(id);
+    });
+    listEl.appendChild(li);
+  });
+}
+
+function renderOverlayToggles() {
+  const container = document.getElementById('overlayList');
+  if (!container) return;
+  container.innerHTML = '';
+
+  getOverlayRenderers().forEach((Cls) => {
+    const { id, name } = Cls.meta;
+    const activeOverlays = store.getState().activeOverlays;
+    const checked = activeOverlays.includes(id);
+
+    const row = document.createElement('label');
+    row.className = 'overlay-toggle-row';
+    row.innerHTML = `<span>${name}</span><input type="checkbox" ${checked ? 'checked' : ''}>`;
+
+    const checkbox = row.querySelector('input');
+    checkbox.addEventListener('change', () => {
+      const current = new Set(store.getState().activeOverlays);
+      if (checkbox.checked) current.add(id);
+      else current.delete(id);
+      const next = Array.from(current);
+      store.setState({ activeOverlays: next }, 'overlay:changed');
+      stageManager.syncOverlays(next);
+      renderModeControls(store.getState().activeBaseMode);
+    });
+
+    container.appendChild(row);
+  });
+}
+
+/** 현재 활성 베이스 모드 + 켜진 오버레이의 스키마를 읽어 우측 패널 자동 생성 */
+export function renderModeControls(baseModeId) {
+  const container = document.getElementById('modeControls');
+  if (!container) return;
+  container.innerHTML = '';
+
+  const activeIds = [baseModeId, ...store.getState().activeOverlays];
+
+  activeIds.forEach((modeId) => {
+    const Cls = getRendererById(modeId);
+    if (!Cls || !Cls.getControlsSchema) return;
+
+    const schema = Cls.getControlsSchema();
+    if (!schema || schema.length === 0) return;
+
+    const saved = store.getModeParams(modeId);
+
+    schema.forEach((ctrl) => {
+      const val = saved[ctrl.key] !== undefined ? saved[ctrl.key] : ctrl.default;
+      store.setModeParam(modeId, ctrl.key, val);
+
+      const group = document.createElement('div');
+      group.className = 'control-group';
+
+      const label = document.createElement('label');
+      label.textContent = `[${Cls.meta.name}] ${ctrl.label}`;
+      group.appendChild(label);
+
+      if (ctrl.type === 'range') {
+        const row = document.createElement('div');
+        row.className = 'slider-row';
+
+        const range = document.createElement('input');
+        range.type = 'range';
+        range.min = ctrl.min;
+        range.max = ctrl.max;
+        range.step = ctrl.step || 1;
+        range.value = val;
+
+        const num = document.createElement('input');
+        num.type = 'number';
+        num.min = ctrl.min;
+        num.max = ctrl.max;
+        num.step = ctrl.step || 1;
+        num.value = val;
+
+        const sync = (v) => {
+          const parsed = parseFloat(v);
+          range.value = parsed;
+          num.value = parsed;
+          store.setModeParam(modeId, ctrl.key, parsed);
+        };
+
+        range.addEventListener('input', (e) => sync(e.target.value));
+        num.addEventListener('change', (e) => sync(e.target.value));
+
+        row.appendChild(range);
+        row.appendChild(num);
+        group.appendChild(row);
+      } else if (ctrl.type === 'select') {
+        const sel = document.createElement('select');
+        ctrl.options.forEach((opt) => {
+          const o = document.createElement('option');
+          o.value = opt.value;
+          o.textContent = opt.label;
+          if (opt.value === val) o.selected = true;
+          sel.appendChild(o);
+        });
+        sel.addEventListener('change', (e) => {
+          store.setModeParam(modeId, ctrl.key, e.target.value);
+        });
+        group.appendChild(sel);
+      } else if (ctrl.type === 'color') {
+        const picker = document.createElement('input');
+        picker.type = 'color';
+        picker.value = val;
+        picker.style.cssText = 'width:100%; height:24px; border:none; background:none; cursor:pointer;';
+        picker.addEventListener('input', (e) => {
+          store.setModeParam(modeId, ctrl.key, e.target.value);
+        });
+        group.appendChild(picker);
+      }
+
+      container.appendChild(group);
+    });
+  });
+}
+
+function bindGlobalControls() {
+  // 화면 비율 (16:9 / 9:16)
+  document.querySelectorAll('#aspectBtnRow button').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#aspectBtnRow button').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      store.setState({ aspectRatio: btn.dataset.aspect });
+    });
+  });
+
+  // 오디오 감도(Gain)
+  const gainRange = document.getElementById('globalGain');
+  const gainVal = document.getElementById('globalGainVal');
+  const updateGain = (v) => {
+    const num = parseFloat(v) || 1.0;
+    if (gainRange) gainRange.value = num;
+    if (gainVal) gainVal.value = num;
+    store.setState({ audioGain: num });
+  };
+  gainRange?.addEventListener('input', (e) => updateGain(e.target.value));
+  gainVal?.addEventListener('change', (e) => updateGain(e.target.value));
+
+  // 배경색
+  document.getElementById('globalBgColor')?.addEventListener('input', (e) => {
+    store.setState({ bgColor: e.target.value });
+  });
+}
+
+function bindPlaybar() {
+  const btnPlay = document.getElementById('btnPlayPause');
+  const currEl = document.getElementById('currTime');
+  const totalEl = document.getElementById('totalTime');
+  const fillEl = document.getElementById('timelineFill');
+  const trackEl = document.getElementById('timelineTrack');
+  const waveCanvas = document.getElementById('waveformCanvas');
+
+  btnPlay?.addEventListener('click', async () => {
+    btnPlay.blur(); // Spacebar 충돌 방지
+    await audioEngine.togglePlay();
+  });
+
+  eventBus.on('audio:playState', (state) => {
+    if (btnPlay) btnPlay.textContent = state.isPlaying ? '⏸ PAUSE' : '▶ PLAY';
+  });
+
+  eventBus.on('audio:loaded', (state) => {
+    if (totalEl) totalEl.textContent = formatPlayTime(state.duration);
+  });
+
+  eventBus.on('audio:waveformReady', (state) => {
+    if (totalEl) totalEl.textContent = formatPlayTime(state.duration);
+    drawWaveform(waveCanvas, state.waveformPeaks);
+  });
+
+  const updateProgressUI = (timeSec, durSec) => {
+    if (currEl) currEl.textContent = formatPlayTime(timeSec);
+    if (fillEl && durSec > 0) {
+      fillEl.style.width = `${Math.min(100, (timeSec / durSec) * 100)}%`;
+    }
+  };
+
+  eventBus.on('audio:tick', (audio) => updateProgressUI(audio.currentTime, audio.duration));
+  eventBus.on('audio:seek', (state) => updateProgressUI(state.currentTime, state.duration));
+
+  trackEl?.addEventListener('click', (e) => {
+    if (e.target.classList.contains('srt-marker')) return;
+    const rect = trackEl.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    audioEngine.seek(ratio * audioEngine.getDuration());
+  });
+}
+
+function drawWaveform(canvas, peaks) {
+  if (!canvas || !peaks) return;
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = rect.width || 800;
+  canvas.height = rect.height || 30;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  const barW = canvas.width / peaks.length;
+  ctx.fillStyle = '#38bdf8';
+  for (let i = 0; i < peaks.length; i++) {
+    const h = Math.max(2, peaks[i] * canvas.height * 0.9);
+    ctx.fillRect(i * barW, (canvas.height - h) / 2, Math.max(1, barW - 1), h);
+  }
+}

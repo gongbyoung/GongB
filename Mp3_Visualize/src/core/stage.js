@@ -1,0 +1,147 @@
+/**
+ * src/core/stage.js
+ * 단일 1920x1080 / 1080x1920 고해상도 Canvas 스테이지 & 60fps 렌더 루프 관리자
+ */
+import { store } from './store.js';
+import { eventBus } from './event-bus.js';
+import { audioEngine } from './audio.js';
+import { getRendererById } from '../renderer/registry.js';
+
+class StageManager {
+  constructor() {
+    this.canvas = document.getElementById('mainCanvas');
+    this.ctx = this.canvas ? this.canvas.getContext('2d', { willReadFrequently: true }) : null;
+    this.baseInstance = null;
+    this.overlayInstances = new Map();
+    this.rafId = null;
+    this.lastTime = performance.now();
+  }
+
+  init() {
+    this.applyAspectRatio(store.getState().aspectRatio);
+    this.switchBaseMode(store.getState().activeBaseMode);
+    this.syncOverlays(store.getState().activeOverlays);
+
+    eventBus.on('store:changed', (state) => {
+      if (state.aspectRatio) this.applyAspectRatio(state.aspectRatio);
+    });
+
+    this.startLoop();
+  }
+
+  applyAspectRatio(ratio) {
+    if (!this.canvas) return;
+    const targetW = ratio === '9:16' ? 1080 : 1920;
+    const targetH = ratio === '9:16' ? 1920 : 1080;
+
+    if (this.canvas.width !== targetW || this.canvas.height !== targetH) {
+      this.canvas.width = targetW;
+      this.canvas.height = targetH;
+      if (this.baseInstance && this.baseInstance.onResize) {
+        this.baseInstance.onResize(targetW, targetH);
+      }
+      this.overlayInstances.forEach((inst) => {
+        if (inst.onResize) inst.onResize(targetW, targetH);
+      });
+    }
+  }
+
+  switchBaseMode(modeId) {
+    if (this.baseInstance && this.baseInstance.destroy) {
+      this.baseInstance.destroy();
+    }
+    const RendererClass = getRendererById(modeId);
+    if (!RendererClass) return;
+
+    this.baseInstance = new RendererClass();
+    if (this.baseInstance.init) {
+      this.baseInstance.init(this.ctx, store);
+    }
+    store.setState({ activeBaseMode: modeId }, 'mode:baseChanged');
+  }
+
+  syncOverlays(overlayIds) {
+    // 꺼진 오버레이 제거
+    for (const [id, inst] of this.overlayInstances.entries()) {
+      if (!overlayIds.includes(id)) {
+        if (inst.destroy) inst.destroy();
+        this.overlayInstances.delete(id);
+      }
+    }
+    // 새로 켜진 오버레이 생성
+    overlayIds.forEach((id) => {
+      if (!this.overlayInstances.has(id)) {
+        const Cls = getRendererById(id);
+        if (Cls) {
+          const inst = new Cls();
+          if (inst.init) inst.init(this.ctx, store);
+          this.overlayInstances.set(id, inst);
+        }
+      }
+    });
+  }
+
+  startLoop() {
+    const tick = (now) => {
+      const dt = Math.min(0.05, (now - this.lastTime) / 1000);
+      this.lastTime = now;
+
+      const state = store.getState();
+      const audio = audioEngine.getFrameData();
+
+      if (state.isPlaying) {
+        state.currentTime = audio.currentTime;
+        eventBus.emit('audio:tick', audio);
+      }
+
+      if (this.ctx && this.canvas) {
+        const width = this.canvas.width;
+        const height = this.canvas.height;
+        const activeSeq = this._getActiveSequence(state.sequences, audio.currentTime);
+        const activeSub = this._getActiveSubtitle(state.subtitles, audio.currentTime);
+
+        const renderState = {
+          width,
+          height,
+          dt,
+          now: now / 1000,
+          audio,
+          sequence: activeSeq,
+          subtitle: activeSub,
+          storeState: state,
+        };
+
+        if (this.baseInstance) {
+          const params = store.getModeParams(this.baseInstance.constructor.meta.id);
+          this.baseInstance.render(this.ctx, { ...renderState, params });
+        } else {
+          this.ctx.fillStyle = state.bgColor;
+          this.ctx.fillRect(0, 0, width, height);
+        }
+
+        this.overlayInstances.forEach((inst) => {
+          const params = store.getModeParams(inst.constructor.meta.id);
+          inst.render(this.ctx, { ...renderState, params });
+        });
+      }
+
+      eventBus.emit('stage:frameRendered', { canvas: this.canvas, now });
+      this.rafId = requestAnimationFrame(tick);
+    };
+
+    this.rafId = requestAnimationFrame(tick);
+  }
+
+  _getActiveSequence(sequences, timeSec) {
+    if (!sequences || sequences.length === 0) return null;
+    const found = sequences.find((s) => timeSec >= s.start && timeSec <= s.end);
+    return found || sequences[sequences.length - 1];
+  }
+
+  _getActiveSubtitle(subtitles, timeSec) {
+    if (!subtitles || subtitles.length === 0) return null;
+    return subtitles.find((s) => timeSec >= s.start && timeSec <= s.end) || null;
+  }
+}
+
+export const stageManager = new StageManager();
