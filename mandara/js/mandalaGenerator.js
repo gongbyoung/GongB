@@ -1,10 +1,7 @@
 /**
  * [모듈 7] js/mandalaGenerator.js
- * 역할: 1) 가사/구간 변경 시 즉시 컷 교체를 금지하고, '중심 생성(Emergence)' 또는 '중심 소멸(Convergence)'
- *          세대 파동(Generation Wave)으로 이전 만다라와 새 만다라가 자연스럽게 겹쳐 전환되도록 렌더링,
- *       2) Shape 이미지를 4축(대칭 각수 연동 · 링 모티프 가중치 · 방위각 반경 변조 · 링 조각 반복 스탬프)으로
- *          만다라 생성 알고리즘 자체에 깊게 통합,
- *       3) 3D 입체 셰이딩 + 아티스트 자모 + 무자막/한 글자 컷 출력을 수행합니다.
+ * 역할: 3D 입체 셰이딩 성전 만다라, Shape 4축 심층 적용, 자모 점 연결 및 중심 기준 원형 회전,
+ *       자음 사각형 틀의 오목·볼록 변형 및 재연결, 그리고 레이어별 포함/제외 토글을 렌더링합니다.
  */
 window.MandalaApp = window.MandalaApp || {};
 
@@ -22,7 +19,6 @@ class MandalaGenerator {
     this.gammaImageCache = new Map();
     this.radialProfileCache = new Map();
 
-    // 세대 전환(Generation Transition) 상태 관리: 즉시 교체 방지
     this.currentGeneration = null;
     this.outgoingGeneration = null;
   }
@@ -86,10 +82,6 @@ class MandalaGenerator {
     return { grainCanvas, orgCanvas, paperCanvas };
   }
 
-  /**
-   * [Shape 적용 축 ③] Shape 이미지의 방위각(0~360도, 64분할)별 평균 밝기를 샘플링하여
-   * 만다라 링 반경이 Shape 윤곽을 따라 돌출·수축하도록 프로파일을 추출합니다.
-   */
   _getShapeRadialProfile(assetId, img) {
     if (!img) return null;
     if (this.radialProfileCache.has(assetId)) {
@@ -133,7 +125,6 @@ class MandalaGenerator {
         profile[b] = samples > 0 ? (weightedSum / samples) : 0.5;
       }
 
-      // 정규화 (-1.0 ~ +1.0 변조 계수)
       let minV = 1, maxV = 0;
       for (let i = 0; i < bins; i++) {
         if (profile[i] < minV) minV = profile[i];
@@ -238,10 +229,6 @@ class MandalaGenerator {
     }
   }
 
-  /**
-   * 장면(Scene) 전환 감지: 즉시 교체하지 않고 이전 세대(outgoingGeneration)를 보존하며
-   * 중심 생성(emerge) 또는 중심 소멸(vanish) 이행 곡선으로 자연스럽게 교차시킴
-   */
   _syncGenerationTransition(plan, lyricData, shapeConfig, dt) {
     if (!plan) return;
     const incomingId = plan.sceneId;
@@ -258,7 +245,6 @@ class MandalaGenerator {
     }
 
     if (this.currentGeneration.sceneId !== incomingId) {
-      // 이전 세대를 퇴장 슬롯으로 이동 (즉시 삭제하지 않음!)
       this.outgoingGeneration = {
         ...this.currentGeneration,
         exitProgress: 0.0,
@@ -267,7 +253,6 @@ class MandalaGenerator {
           : (shapeConfig.transitionMode === 'center_emerge' ? 'expand' : plan.effectiveMode)
       };
 
-      // 새 세대는 중심(progress = 0.0)에서 탄생하여 서서히 성장
       this.currentGeneration = {
         sceneId: incomingId,
         plan,
@@ -276,7 +261,6 @@ class MandalaGenerator {
         mode: plan.effectiveMode
       };
     } else {
-      // 같은 장면 내에서는 현재 음절 자모 정보만 실시간 동기화
       this.currentGeneration.lyricData = lyricData;
       this.currentGeneration.plan = plan;
     }
@@ -305,6 +289,7 @@ class MandalaGenerator {
     const ctx = targetCanvas.getContext('2d');
     const width = targetCanvas.width;
     const height = targetCanvas.height;
+    const inc = shapeConfig.includeLayers || {};
 
     const isSubtitleHidden = !shapeConfig.showSubtitle || shapeConfig.subtitleMode === 'none';
     const effectiveMarginRatio = isSubtitleHidden ? 0 : shapeConfig.safeMarginRatio;
@@ -326,7 +311,7 @@ class MandalaGenerator {
 
     this._renderGradientBackground(ctx, width, height, cx, cy, baseMaxRadius, shapeConfig, mappedParams, isStudioPreview);
 
-    if (plan && plan.selectedPattern && shapeConfig.patternOpacity > 0.01) {
+    if (inc.patternLayer !== false && plan && plan.selectedPattern && shapeConfig.patternOpacity > 0.01) {
       this._renderPatternLayer(ctx, width, height, cx, cy, plan.selectedPattern, planner, shapeConfig, mappedParams);
     }
 
@@ -336,7 +321,9 @@ class MandalaGenerator {
       this._renderGenerationsWithFlow(ctx, cx, cy, baseMaxRadius, shapeConfig, mappedParams, planner, musicMapper, dt);
     }
 
-    this._renderNoiseLayers(ctx, width, height, shapeConfig);
+    if (inc.noiseTexture !== false) {
+      this._renderNoiseLayers(ctx, width, height, shapeConfig);
+    }
 
     if (isStudioPreview && shapeConfig.showSafeZoneGuide && !isSubtitleHidden) {
       this._renderSafeZoneGuide(ctx, width, height, shapeConfig);
@@ -351,26 +338,103 @@ class MandalaGenerator {
     this.renderToTarget(this.canvas, shapeConfig, mappedParams, lyricData, plan, planner, musicMapper, dt, false);
   }
 
-  /**
-   * 퇴장 세대(outgoingGeneration)와 입장 세대(currentGeneration)를 중심 생성·소멸 곡선으로 교차 렌더링
-   */
+  _renderSafeZoneGuide(ctx, width, height, shapeConfig) {
+    const marginPx = height * shapeConfig.safeMarginRatio;
+    let yStart = height - marginPx;
+    if (shapeConfig.safeMarginZone === 'top') yStart = 0;
+    else if (shapeConfig.safeMarginZone === 'center') yStart = (height - marginPx) / 2;
+
+    ctx.save();
+    ctx.strokeStyle = 'rgba(236, 72, 153, 0.65)';
+    ctx.setLineDash([8, 6]);
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(12, yStart + 4, width - 24, marginPx - 8);
+    ctx.fillStyle = 'rgba(236, 72, 153, 0.85)';
+    ctx.font = '600 13px Pretendard, sans-serif';
+    ctx.fillText(`자막 안전 여백 구역 (${Math.round(shapeConfig.safeMarginRatio * 100)}%)`, 24, yStart + 24);
+    ctx.restore();
+  }
+
+  _renderGradientBackground(ctx, width, height, cx, cy, radius, shapeConfig, mappedParams, isStudioPreview) {
+    const stops = shapeConfig.currentGradientStops;
+    const shift = mappedParams.colorShiftOffset * shapeConfig.audioColorShift;
+    const curve = shapeConfig.gradientGraph.curve;
+
+    let grad;
+    if (shapeConfig.gradientGraph.type === 'linear') {
+      grad = ctx.createLinearGradient(0, 0, width, height);
+    } else {
+      grad = ctx.createRadialGradient(cx, cy, radius * 0.05, cx, cy, Math.max(width, height) * 0.78);
+    }
+
+    stops.forEach((st, idx) => {
+      let pos = Math.max(0, Math.min(1, st.pos + (idx === 1 || idx === 2 ? shift : 0)));
+      if (curve === 'smooth') {
+        pos = pos * pos * (3 - 2 * pos);
+      } else if (curve === 'vivid' && (idx === 1 || idx === 2)) {
+        pos = Math.min(0.95, pos * 1.08);
+      }
+      grad.addColorStop(pos, st.color);
+    });
+
+    ctx.save();
+    ctx.globalAlpha = isStudioPreview ? 1.0 : Math.max(0.12, 1.0 - shapeConfig.inkTrailAlpha * 0.82);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+  }
+
+  _renderPatternLayer(ctx, width, height, cx, cy, patternAsset, planner, shapeConfig, mappedParams) {
+    const rawImg = planner.loadedImages.get(patternAsset.id);
+    if (!rawImg) return;
+
+    const img = this._getGammaAdjustedImage(patternAsset.id, rawImg, shapeConfig.patternGamma, 1.0);
+
+    const tileMode = shapeConfig.patternTileMode === 'auto'
+      ? (patternAsset.tileMode || 'repeat')
+      : shapeConfig.patternTileMode;
+
+    ctx.save();
+    ctx.globalAlpha = shapeConfig.patternOpacity * (0.75 + mappedParams.filigreeIntensity * 0.25);
+    ctx.globalCompositeOperation = 'screen';
+
+    if (tileMode === 'radial') {
+      ctx.translate(cx, cy);
+      ctx.rotate(mappedParams.rotationAngle * 0.35);
+      const count = shapeConfig.symmetry;
+      for (let i = 0; i < count; i++) {
+        ctx.save();
+        ctx.rotate((i / count) * Math.PI * 2);
+        const s = 240 * shapeConfig.patternScale;
+        ctx.drawImage(img, 24, -s / 2, s, s);
+        ctx.restore();
+      }
+    } else {
+      const pattern = ctx.createPattern(img, 'repeat');
+      if (pattern) {
+        const matrix = new DOMMatrix().scale(shapeConfig.patternScale, shapeConfig.patternScale);
+        pattern.setTransform(matrix);
+        ctx.fillStyle = pattern;
+        ctx.fillRect(0, 0, width, height);
+      }
+    }
+    ctx.restore();
+  }
+
   _renderGenerationsWithFlow(ctx, cx, cy, baseMaxRadius, shapeConfig, mappedParams, planner, musicMapper, dt) {
     const paletteColors = shapeConfig.currentGradientStops.map(s => s.color);
 
-    // 1. 퇴장 중인 이전 가사 세대: 외곽으로 커지며 소멸하거나, 중심 소실점으로 빨려들며 소멸
     if (this.outgoingGeneration) {
       const outGen = this.outgoingGeneration;
-      const p = outGen.exitProgress; // 0 -> 1
+      const p = outGen.exitProgress;
       const ease = p * p * (3 - 2 * p);
 
       let outScale, outAlpha, outRot;
       if (outGen.exitDirection === 'vanish') {
-        // 중심으로 빨려들며 수축 소멸
         outScale = Math.max(0.05, 1.0 - ease * 0.92);
         outAlpha = Math.max(0, (1.0 - ease) * 0.9);
         outRot = mappedParams.rotationAngle - ease * shapeConfig.spiralTwist * 2.5;
       } else {
-        // 중심에서 밀려나 외곽으로 확산 소멸
         outScale = 1.0 + ease * 0.72;
         outAlpha = Math.max(0, (1.0 - ease) * 0.85);
         outRot = mappedParams.rotationAngle + ease * shapeConfig.spiralTwist * 1.4;
@@ -388,10 +452,9 @@ class MandalaGenerator {
       );
     }
 
-    // 2. 현재 활성 세대: 전환 초기에는 중심(0.18)에서 피어나며 1.0 크기로 자리 잡음
     if (this.currentGeneration) {
       const curGen = this.currentGeneration;
-      const ep = curGen.progress; // 0 -> 1
+      const ep = curGen.progress;
       const emergeEase = 1 - Math.pow(1 - ep, 2.4);
 
       const entryScale = 0.18 + emergeEase * 0.82;
@@ -415,7 +478,6 @@ class MandalaGenerator {
         return;
       }
 
-      // 연속 생성 / 연속 소멸 파동 레이어
       this.spawnTimer += dt * shapeConfig.flowSpeed;
       const beatTrigger = musicMapper.syncConfig.beatSpawnLayer && mappedParams.isBeatTriggered && this.spawnTimer > shapeConfig.spawnInterval * 0.45;
 
@@ -428,7 +490,6 @@ class MandalaGenerator {
         });
       }
 
-      // 중심 본체
       this._drawCompositeMandalaUnit(
         ctx, cx, cy,
         baseMaxRadius * 0.82 * entryScale,
@@ -475,12 +536,10 @@ class MandalaGenerator {
     }
   }
 
-  /**
-   * Shape 4축 심층 적용(대칭 각수 연동 · 링 모티프 가중치 · 방위각 반경 변조 · 문양 조각 반복 스탬프) + 3D 셰이딩 렌더링
-   */
   _drawCompositeMandalaUnit(ctx, cx, cy, radius, scaleRatio, alpha, rotation, shapeConfig, mappedParams, lyricData, plan, planner, paletteColors, includeJamo = true) {
     if (radius < 6 || alpha <= 0.01) return;
 
+    const inc = shapeConfig.includeLayers || {};
     const depth3D = shapeConfig.depth3D ?? 0.85;
     const tilt3D = shapeConfig.tilt3D ?? 0.35;
 
@@ -494,10 +553,9 @@ class MandalaGenerator {
 
     const rimHex = paletteColors[3] || '#f8fafc';
 
-    // Shape 이미지 & 방위각 프로파일 준비
     let adjustedShapeImg = null;
     let radialProfile = null;
-    if (plan && plan.selectedShape) {
+    if (inc.githubShape !== false && plan && plan.selectedShape) {
       const rawShapeImg = planner.loadedImages.get(plan.selectedShape.id);
       if (rawShapeImg) {
         adjustedShapeImg = this._getGammaAdjustedImage(
@@ -512,7 +570,6 @@ class MandalaGenerator {
       }
     }
 
-    // [Shape 적용 축 ①] 대칭 각수(N) 연동 계산
     let effectiveSymmetry = shapeConfig.symmetry;
     if (plan && plan.shapeMorphology && (shapeConfig.shapeSymmetrySync ?? 0) > 0.01) {
       const targetN = plan.shapeMorphology.suggestedSymmetry || shapeConfig.symmetry;
@@ -520,21 +577,19 @@ class MandalaGenerator {
       effectiveSymmetry = Math.max(4, Math.min(24, blended % 2 === 0 ? blended : blended + 1));
     }
 
-    // 3D 기단 입체 섀도우 원반
-    if (depth3D > 0.05 && shapeConfig.skeletonStyle !== 'none') {
-      ctx.save();
-      ctx.globalAlpha *= 0.40 * depth3D;
-      ctx.beginPath();
-      ctx.arc(4 * depth3D, 10 * depth3D, radius * 1.01, 0, Math.PI * 2);
-      ctx.fillStyle = '#03050a';
-      ctx.fill();
-      ctx.restore();
-    }
+    // 1. 3D 성전 만다라 다층 링 골격
+    if (inc.temple3D !== false && shapeConfig.skeletonStyle !== 'none' && shapeConfig.skeletonOpacity > 0.01) {
+      if (depth3D > 0.05) {
+        ctx.save();
+        ctx.globalAlpha *= 0.40 * depth3D;
+        ctx.beginPath();
+        ctx.arc(4 * depth3D, 10 * depth3D, radius * 1.01, 0, Math.PI * 2);
+        ctx.fillStyle = '#03050a';
+        ctx.fill();
+        ctx.restore();
+      }
 
-    // 1. 3D 성전 만다라 다층 링 골격 (Shape 모티프 가중치 + 방위각 변조 + 조각 스탬프 적용)
-    if (shapeConfig.skeletonStyle !== 'none' && shapeConfig.skeletonOpacity > 0.01) {
       const layers = shapeConfig.layers;
-
       ctx.save();
       ctx.globalAlpha *= shapeConfig.skeletonOpacity;
 
@@ -558,7 +613,6 @@ class MandalaGenerator {
         ctx.translate(-zShift * 0.4, -zShift * 0.65);
         ctx.rotate(rotation * dir * (0.65 + (layers - l) * 0.08));
 
-        // [Shape 적용 축 ②] 링 모티프 가중치 반영도에 따라 Shape 전용 링 배합 사용
         let ringType = shapeConfig.skeletonStyle;
         if (shapeConfig.skeletonStyle === 'sacred_3d_temple') {
           const useShapeRecipe = (shapeConfig.shapeMotifWeight ?? 0.75) >= ((l % 3) * 0.33);
@@ -586,7 +640,6 @@ class MandalaGenerator {
           shapeConfig.shapeRadialModulation ?? 0.45
         );
 
-        // [Shape 적용 축 ④] 문양 조각 반복(Stamp): 짝수 층 링 슬롯마다 Shape 모티프를 대칭 반복 조각으로 삽입
         if (adjustedShapeImg && (shapeConfig.shapeStampRepeat ?? 0) > 0.02 && l % 2 === 0) {
           this._drawShapeRingStamps(
             ctx,
@@ -602,9 +655,11 @@ class MandalaGenerator {
         ctx.restore();
       }
       ctx.restore();
+
+      this._draw3DCenterTempleCore(ctx, radius * 0.22, paletteColors, rimHex, rotation, depth3D);
     }
 
-    // 2. 중앙 기준 Shape 레이어 (감마·대비 세선화 보정)
+    // 2. 중앙 기준 GitHub Shape 레이어
     if (adjustedShapeImg && shapeConfig.shapeWeight > 0.02) {
       ctx.save();
       ctx.rotate(rotation * 0.35);
@@ -615,22 +670,311 @@ class MandalaGenerator {
       ctx.restore();
     }
 
-    // 3. 3D 만다라 중심 로제트 & 삼각 성전 코어
-    if (shapeConfig.skeletonStyle !== 'none') {
-      this._draw3DCenterTempleCore(ctx, radius * 0.22, paletteColors, rimHex, rotation, depth3D);
-    }
-
-    // 4. 현재 자막/음절과 일치하는 아티스트 자모
-    if (includeJamo && plan && plan.jamoProfile && shapeConfig.jamoWeight > 0.02) {
-      this._drawArtisticJamoField(ctx, radius, rotation, lyricData, plan.jamoProfile, shapeConfig, paletteColors);
+    // 3. 자모 필드 계산 & 렌더링 (글리프 / 점 연결 중심 회전 / 사각형 틀 오목·볼록 변형 및 재연결)
+    if (includeJamo && plan && plan.jamoProfile) {
+      this._renderJamoSuite(ctx, radius, rotation, lyricData, plan.jamoProfile, shapeConfig, paletteColors, depth3D);
     }
 
     ctx.restore();
   }
 
   /**
-   * [Shape 적용 축 ④] Shape 이미지를 지정된 링 반경 위에 N각 대칭 반복 조각(Stamp)으로 배치
+   * 자모 배치 좌표(Nodes)를 먼저 산출한 뒤:
+   * - includeLayers.jamoPointWeb: 점들을 연결하고 중심 기준 원형 회전 복제
+   * - includeLayers.concaveFrame: 자음 사각형 틀을 오목/볼록 변형 후 재연결 및 중심 기준 원형 회전
+   * - includeLayers.jamoGlyphs: 아티스트 자모 벡터 글리프 + 자체 회전
    */
+  _renderJamoSuite(ctx, radius, rotation, lyricData, jamoProfile, shapeConfig, paletteColors, depth3D) {
+    const inc = shapeConfig.includeLayers || {};
+    const needWeb = inc.jamoPointWeb !== false && (shapeConfig.jamoConnectAlpha ?? 0.65) > 0.01;
+    const needFrame = inc.concaveFrame !== false && (shapeConfig.frameReconnectAlpha ?? 0.60) > 0.01;
+    const needGlyphs = inc.jamoGlyphs !== false && (shapeConfig.jamoWeight ?? 0.42) > 0.01;
+
+    if (!needWeb && !needFrame && !needGlyphs) return;
+
+    let tokens = [];
+    let primaryTokens = [];
+
+    if (lyricData && lyricData.activeCharObj && lyricData.activeCharObj.decomposed && lyricData.activeCharObj.decomposed.isHangul) {
+      primaryTokens = lyricData.activeCharObj.decomposed.jamoList || [];
+    }
+
+    if (shapeConfig.jamoSyncTarget === 'consonants_only') {
+      tokens = (jamoProfile.orderedConsonants || []).slice();
+    } else if (shapeConfig.jamoSyncTarget === 'sentence_exact') {
+      tokens = (jamoProfile.orderedAllJamo || []).slice();
+    } else {
+      tokens = [...primaryTokens, ...(jamoProfile.orderedConsonants || [])];
+    }
+    if (!tokens.length) tokens = ['ㅇ', 'ㅁ', 'ㄹ', 'ㅅ'];
+
+    const mainColor = paletteColors[3] || '#f8fafc';
+    const accentColor = paletteColors[2] || '#c86d51';
+    const count = shapeConfig.jamoCount;
+    const innerR = radius * shapeConfig.jamoInnerHollow;
+    const outerR = radius * 1.02;
+    const goldenAngle = 2.399963229728653;
+
+    const seededRand = (idx) => {
+      const x = Math.sin(shapeConfig.jamoRandomSeed * 97.13 + idx * 31.7) * 43758.5453;
+      return x - Math.floor(x);
+    };
+
+    const nodes = [];
+    for (let i = 0; i < count; i++) {
+      const token = tokens[i % tokens.length];
+      const isPrimaryFocus = i < primaryTokens.length;
+      const t = count > 1 ? i / (count - 1) : 0.5;
+      const rNorm = seededRand(i);
+      const rNorm2 = seededRand(i + 101);
+
+      let x = 0, y = 0, baseAngle = 0;
+      let sizeScale = isPrimaryFocus ? 1.12 : 0.9;
+
+      if (shapeConfig.jamoLayout === 'orbit_constellation') {
+        const orbitIdx = i % 2;
+        const orbitR = innerR + (orbitIdx === 0 ? 0.25 : 0.72) * (outerR - innerR);
+        const theta = (i / count) * Math.PI * 2 + orbitIdx * 0.45 + rotation * 0.45;
+        x = Math.cos(theta) * orbitR;
+        y = Math.sin(theta) * orbitR;
+        baseAngle = theta;
+      } else if (shapeConfig.jamoLayout === 'golden_spiral') {
+        const theta = i * goldenAngle + rotation * 0.35;
+        const dist = innerR + Math.sqrt(t) * (outerR - innerR);
+        x = Math.cos(theta) * dist;
+        y = Math.sin(theta) * dist;
+        baseAngle = theta;
+        sizeScale *= (0.72 + (1 - t) * 0.45);
+      } else if (shapeConfig.jamoLayout === 'asymmetric_drift') {
+        const flowAngle = -0.45 + (rNorm - 0.5) * 0.8;
+        const spreadAlong = (t - 0.5) * outerR * 1.8;
+        const perpOffset = (rNorm2 - 0.5) * outerR * 1.0;
+        x = Math.cos(flowAngle) * spreadAlong - Math.sin(flowAngle) * perpOffset;
+        y = Math.sin(flowAngle) * spreadAlong + Math.cos(flowAngle) * perpOffset;
+        const curDist = Math.hypot(x, y);
+        if (curDist < innerR && curDist > 0.001) {
+          x = (x / curDist) * innerR;
+          y = (y / curDist) * innerR;
+        }
+        baseAngle = flowAngle;
+      } else if (shapeConfig.jamoLayout === 'axis_split') {
+        const side = i % 2 === 0 ? 1 : -1;
+        if (jamoProfile.axisDirection === 'vertical_drop') {
+          x = side * (innerR + rNorm * (outerR - innerR) * 0.65);
+          y = (t - 0.5) * outerR * 1.5;
+        } else {
+          x = (t - 0.5) * outerR * 1.5;
+          y = side * (innerR + rNorm * (outerR - innerR) * 0.65);
+        }
+        baseAngle = 0;
+      } else {
+        const theta = (i / count) * Math.PI * 2 + rotation * 0.4;
+        const dist = innerR + (outerR - innerR) * 0.6;
+        x = Math.cos(theta) * dist;
+        y = Math.sin(theta) * dist;
+        baseAngle = theta;
+      }
+
+      const jitterMag = shapeConfig.jamoJitter * radius * 0.22;
+      x += (rNorm - 0.5) * jitterMag;
+      y += (rNorm2 - 0.5) * jitterMag;
+
+      const glyphSize = radius * 0.20 * shapeConfig.jamoScale * sizeScale;
+      nodes.push({ i, token, isPrimaryFocus, x, y, baseAngle, rNorm, glyphSize });
+    }
+
+    // [1] 자모 점끼리 연결 + 화면 중심 기준 원형 회전 복제
+    if (needWeb && nodes.length >= 2) {
+      this._drawConnectedJamoMandala(ctx, nodes, rotation, shapeConfig, mainColor, accentColor, depth3D);
+    }
+
+    // [2] 자음 사각형 틀의 오목·볼록 변형 후 재연결 + 중심 기준 원형 회전
+    if (needFrame && nodes.length >= 1) {
+      this._drawDeformedFrameMandala(ctx, nodes, rotation, shapeConfig, mainColor, accentColor, depth3D);
+    }
+
+    // [3] 아티스트 자모 벡터 글리프 + 자체 회전
+    if (needGlyphs) {
+      ctx.save();
+      ctx.globalAlpha *= shapeConfig.jamoWeight;
+      for (const nd of nodes) {
+        const spinDir = (nd.i % 2 === 0 ? 1 : -0.85);
+        const selfSpinAngle = this.timeElapsed * shapeConfig.jamoSelfSpinSpeed * spinDir;
+
+        let initAngle = 0;
+        if (shapeConfig.jamoRotationMode === 'tangential') {
+          initAngle = nd.baseAngle + Math.PI / 2;
+        } else if (shapeConfig.jamoRotationMode === 'organic_tilt') {
+          initAngle = (nd.rNorm - 0.5) * 1.1;
+        } else if (shapeConfig.jamoRotationMode === 'counter_spin') {
+          initAngle = -rotation * 0.9 + nd.i * 0.4;
+        }
+
+        ctx.save();
+        ctx.translate(nd.x, nd.y);
+        ctx.rotate(initAngle + selfSpinAngle);
+        this.jamoArtist.drawArtisticJamo(ctx, nd.token, nd.glyphSize, {
+          artStyle: shapeConfig.jamoArtStyle,
+          deformAmount: shapeConfig.jamoDeformAmount,
+          shadowBlur: shapeConfig.jamoShadowBlur,
+          strokeWidth: shapeConfig.jamoStrokeWidth,
+          doubleOffset: shapeConfig.jamoDoubleOffset,
+          colorHex: mainColor,
+          accentHex: accentColor,
+          isPrimaryFocus: nd.isPrimaryFocus
+        });
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+  }
+
+  /**
+   * 자음 점들을 연결선/곡선으로 잇고, 화면 중심을 기준으로 N회 원형 회전시켜 만다라 궤적을 생성
+   */
+  _drawConnectedJamoMandala(ctx, nodes, rotation, shapeConfig, mainColor, accentColor, depth3D) {
+    const repeats = Math.max(1, shapeConfig.jamoRadialRepeat || 6);
+    const stepSkip = Math.max(1, shapeConfig.jamoConnectStep || 1);
+    const connectMode = shapeConfig.jamoConnectMode || 'sequential_ring';
+    const curveMode = shapeConfig.jamoConnectCurve || 'smooth';
+
+    ctx.save();
+    ctx.globalAlpha *= (shapeConfig.jamoConnectAlpha ?? 0.65);
+    ctx.strokeStyle = this._withAlpha(mainColor, 0.72);
+    ctx.lineWidth = Math.max(0.8, shapeConfig.jamoStrokeWidth * 0.85);
+
+    for (let rep = 0; rep < repeats; rep++) {
+      ctx.save();
+      ctx.rotate((rep / repeats) * Math.PI * 2 + rotation * 0.25);
+
+      ctx.beginPath();
+      if (connectMode === 'center_spoke') {
+        for (let i = 0; i < nodes.length; i += stepSkip) {
+          const n = nodes[i];
+          ctx.moveTo(0, 0);
+          ctx.lineTo(n.x, n.y);
+        }
+      } else {
+        const stride = connectMode === 'star_skip' ? Math.max(2, stepSkip + 1) : stepSkip;
+        const pts = [];
+        for (let i = 0; i < nodes.length; i += stride) pts.push(nodes[i]);
+        if (pts.length >= 2) {
+          ctx.moveTo(pts[0].x, pts[0].y);
+          for (let i = 1; i <= pts.length; i++) {
+            const prev = pts[(i - 1) % pts.length];
+            const curr = pts[i % pts.length];
+            if (curveMode === 'smooth') {
+              const mx = (prev.x + curr.x) / 2;
+              const my = (prev.y + curr.y) / 2;
+              const bend = 14 * (depth3D + 0.2) * (i % 2 === 0 ? 1 : -1);
+              ctx.quadraticCurveTo(mx - (curr.y - prev.y) * 0.12 + bend * 0.2, my + (curr.x - prev.x) * 0.12, curr.x, curr.y);
+            } else {
+              ctx.lineTo(curr.x, curr.y);
+            }
+          }
+          ctx.closePath();
+        }
+      }
+      ctx.stroke();
+
+      // 연결 노드 점 마커
+      ctx.fillStyle = this._withAlpha(accentColor, 0.85);
+      for (let i = 0; i < nodes.length; i++) {
+        ctx.beginPath();
+        ctx.arc(nodes[i].x, nodes[i].y, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * 자음 사각형 틀을 오목/볼록하게 변형한 뒤 꼭짓점·중점을 재연결하고 화면 중심 기준 원형 회전
+   */
+  _drawDeformedFrameMandala(ctx, nodes, rotation, shapeConfig, mainColor, accentColor, depth3D) {
+    const repeats = Math.max(1, shapeConfig.jamoRadialRepeat || 6);
+    const deformVal = shapeConfig.frameConcaveConvex ?? 0.55; // 0 ~ 1.0 (양방향 오목·볼록 변형)
+    const deformMode = shapeConfig.frameDeformMode || 'mixed_wave';
+    const reconnectMode = shapeConfig.frameReconnectMode || 'vertices_loop';
+
+    // 각 자모 셀의 오목/볼록 변형된 꼭짓점 및 변 중점 계산
+    const deformedFrames = nodes.map((nd, idx) => {
+      const half = nd.glyphSize * 0.62;
+      let signedCurvature = (deformVal - 0.5) * 2.0; // -1.0(깊은 오목) ~ +1.0(깊은 볼록)
+      if (deformMode === 'concave_pinch') signedCurvature = -Math.abs(deformVal * 1.4);
+      else if (deformMode === 'convex_bulge') signedCurvature = Math.abs(deformVal * 1.4);
+      else if (deformMode === 'mixed_wave') {
+        signedCurvature = (idx % 2 === 0 ? 1 : -1) * (0.35 + deformVal * 0.9);
+      }
+
+      const bulge = signedCurvature * half * 0.55;
+      // 4개 꼭짓점 (사각형 틀 기준 미세 수축/확장)
+      const cTL = { x: nd.x - half * (1 - bulge * 0.15), y: nd.y - half * (1 - bulge * 0.15) };
+      const cTR = { x: nd.x + half * (1 - bulge * 0.15), y: nd.y - half * (1 - bulge * 0.15) };
+      const cBR = { x: nd.x + half * (1 - bulge * 0.15), y: nd.y + half * (1 - bulge * 0.15) };
+      const cBL = { x: nd.x - half * (1 - bulge * 0.15), y: nd.y + half * (1 - bulge * 0.15) };
+
+      // 4변의 오목/볼록 제어점(중점에서 안/밖으로 휘어짐)
+      const mTop = { x: nd.x, y: nd.y - half - bulge };
+      const mRight = { x: nd.x + half + bulge, y: nd.y };
+      const mBottom = { x: nd.x, y: nd.y + half + bulge };
+      const mLeft = { x: nd.x - half - bulge, y: nd.y };
+
+      return { nd, cTL, cTR, cBR, cBL, mTop, mRight, mBottom, mLeft };
+    });
+
+    ctx.save();
+    ctx.globalAlpha *= (shapeConfig.frameReconnectAlpha ?? 0.60);
+
+    for (let rep = 0; rep < repeats; rep++) {
+      ctx.save();
+      ctx.rotate((rep / repeats) * Math.PI * 2 - rotation * 0.2);
+
+      // 1. 개별 오목/볼록 변형 사각형 틀 그리기
+      ctx.strokeStyle = this._withAlpha(accentColor, 0.68);
+      ctx.lineWidth = Math.max(0.8, shapeConfig.jamoStrokeWidth * 0.75);
+
+      for (const fr of deformedFrames) {
+        ctx.beginPath();
+        ctx.moveTo(fr.cTL.x, fr.cTL.y);
+        ctx.quadraticCurveTo(fr.mTop.x, fr.mTop.y, fr.cTR.x, fr.cTR.y);
+        ctx.quadraticCurveTo(fr.mRight.x, fr.mRight.y, fr.cBR.x, fr.cBR.y);
+        ctx.quadraticCurveTo(fr.mBottom.x, fr.mBottom.y, fr.cBL.x, fr.cBL.y);
+        ctx.quadraticCurveTo(fr.mLeft.x, fr.mLeft.y, fr.cTL.x, fr.cTL.y);
+        ctx.closePath();
+        ctx.stroke();
+      }
+
+      // 2. 변형된 사각형 틀의 꼭짓점/중점을 다시 선으로 이어 만다라 구조 형성
+      if (deformedFrames.length >= 2) {
+        ctx.strokeStyle = this._withAlpha(mainColor, 0.45 + depth3D * 0.2);
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+
+        for (let i = 0; i < deformedFrames.length; i++) {
+          const cur = deformedFrames[i];
+          const nxt = deformedFrames[(i + 1) % deformedFrames.length];
+
+          if (reconnectMode === 'midpoints_web' || reconnectMode === 'both') {
+            ctx.moveTo(cur.mTop.x, cur.mTop.y);
+            ctx.lineTo(nxt.mBottom.x, nxt.mBottom.y);
+          }
+          if (reconnectMode === 'vertices_loop' || reconnectMode === 'both') {
+            ctx.moveTo(cur.cTR.x, cur.cTR.y);
+            ctx.lineTo(nxt.cTL.x, nxt.cTL.y);
+          }
+        }
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
   _drawShapeRingStamps(ctx, shapeImg, symmetry, ringRadius, stampSize, stampAlpha, blendMode) {
     const step = (Math.PI * 2) / symmetry;
     ctx.save();
@@ -813,7 +1157,6 @@ class MandalaGenerator {
       return;
     }
 
-    // 기본/3D 다중 중첩 연꽃 꽃잎 (lotus_petal + Shape 방위각 반경 변조)
     const spread = step * 0.46 * curve;
 
     for (let i = 0; i < symmetry; i++) {
@@ -896,134 +1239,6 @@ class MandalaGenerator {
     ctx.beginPath();
     ctx.arc(0, 0, coreR * 0.16, 0, Math.PI * 2);
     this._paint3D(ctx, rimHex, rimHex, 0.95, 0.8, 1.0, 1.0, depth3D);
-
-    ctx.restore();
-  }
-
-  _drawArtisticJamoField(ctx, radius, rotation, lyricData, jamoProfile, shapeConfig, paletteColors) {
-    let tokens = [];
-    let primaryTokens = [];
-
-    if (lyricData && lyricData.activeCharObj && lyricData.activeCharObj.decomposed && lyricData.activeCharObj.decomposed.isHangul) {
-      primaryTokens = lyricData.activeCharObj.decomposed.jamoList || [];
-    }
-
-    if (shapeConfig.jamoSyncTarget === 'consonants_only') {
-      tokens = (jamoProfile.orderedConsonants || []).slice();
-    } else if (shapeConfig.jamoSyncTarget === 'sentence_exact') {
-      tokens = (jamoProfile.orderedAllJamo || []).slice();
-    } else {
-      const sentenceJamo = (jamoProfile.orderedConsonants || []).slice();
-      tokens = [...primaryTokens, ...sentenceJamo];
-    }
-
-    if (!tokens.length) return;
-
-    ctx.save();
-    ctx.globalAlpha *= shapeConfig.jamoWeight;
-
-    const mainColor = paletteColors[3] || '#f8fafc';
-    const accentColor = paletteColors[2] || '#c86d51';
-    const count = shapeConfig.jamoCount;
-    const innerR = radius * shapeConfig.jamoInnerHollow;
-    const outerR = radius * 1.02;
-    const goldenAngle = 2.399963229728653;
-
-    const seededRand = (idx) => {
-      const x = Math.sin(shapeConfig.jamoRandomSeed * 97.13 + idx * 31.7) * 43758.5453;
-      return x - Math.floor(x);
-    };
-
-    for (let i = 0; i < count; i++) {
-      const token = tokens[i % tokens.length];
-      const isPrimaryFocus = i < primaryTokens.length;
-      const t = count > 1 ? i / (count - 1) : 0.5;
-      const rNorm = seededRand(i);
-      const rNorm2 = seededRand(i + 101);
-
-      let x = 0;
-      let y = 0;
-      let baseAngle = 0;
-      let sizeScale = isPrimaryFocus ? 1.12 : 0.9;
-
-      if (shapeConfig.jamoLayout === 'orbit_constellation') {
-        const orbitIdx = i % 2;
-        const orbitR = innerR + (orbitIdx === 0 ? 0.25 : 0.72) * (outerR - innerR);
-        const theta = (i / count) * Math.PI * 2 + orbitIdx * 0.45 + rotation * 0.45;
-        x = Math.cos(theta) * orbitR;
-        y = Math.sin(theta) * orbitR;
-        baseAngle = theta;
-      } else if (shapeConfig.jamoLayout === 'golden_spiral') {
-        const theta = i * goldenAngle + rotation * 0.35;
-        const dist = innerR + Math.sqrt(t) * (outerR - innerR);
-        x = Math.cos(theta) * dist;
-        y = Math.sin(theta) * dist;
-        baseAngle = theta;
-        sizeScale *= (0.72 + (1 - t) * 0.45);
-      } else if (shapeConfig.jamoLayout === 'asymmetric_drift') {
-        const flowAngle = -0.45 + (rNorm - 0.5) * 0.8;
-        const spreadAlong = (t - 0.5) * outerR * 1.8;
-        const perpOffset = (rNorm2 - 0.5) * outerR * 1.0;
-        x = Math.cos(flowAngle) * spreadAlong - Math.sin(flowAngle) * perpOffset;
-        y = Math.sin(flowAngle) * spreadAlong + Math.cos(flowAngle) * perpOffset;
-        const curDist = Math.hypot(x, y);
-        if (curDist < innerR && curDist > 0.001) {
-          x = (x / curDist) * innerR;
-          y = (y / curDist) * innerR;
-        }
-        baseAngle = flowAngle;
-      } else if (shapeConfig.jamoLayout === 'axis_split') {
-        const side = i % 2 === 0 ? 1 : -1;
-        if (jamoProfile.axisDirection === 'vertical_drop') {
-          x = side * (innerR + rNorm * (outerR - innerR) * 0.65);
-          y = (t - 0.5) * outerR * 1.5;
-        } else {
-          x = (t - 0.5) * outerR * 1.5;
-          y = side * (innerR + rNorm * (outerR - innerR) * 0.65);
-        }
-        baseAngle = 0;
-      } else {
-        const theta = (i / count) * Math.PI * 2 + rotation * 0.4;
-        const dist = innerR + (outerR - innerR) * 0.6;
-        x = Math.cos(theta) * dist;
-        y = Math.sin(theta) * dist;
-        baseAngle = theta;
-      }
-
-      const jitterMag = shapeConfig.jamoJitter * radius * 0.22;
-      x += (rNorm - 0.5) * jitterMag;
-      y += (rNorm2 - 0.5) * jitterMag;
-
-      const spinDir = (i % 2 === 0 ? 1 : -0.85);
-      const selfSpinAngle = this.timeElapsed * shapeConfig.jamoSelfSpinSpeed * spinDir;
-
-      let initAngle = 0;
-      if (shapeConfig.jamoRotationMode === 'tangential') {
-        initAngle = baseAngle + Math.PI / 2;
-      } else if (shapeConfig.jamoRotationMode === 'organic_tilt') {
-        initAngle = (rNorm - 0.5) * 1.1;
-      } else if (shapeConfig.jamoRotationMode === 'counter_spin') {
-        initAngle = -rotation * 0.9 + i * 0.4;
-      }
-
-      const drawAngle = initAngle + selfSpinAngle;
-      const glyphSize = radius * 0.20 * shapeConfig.jamoScale * sizeScale;
-
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(drawAngle);
-      this.jamoArtist.drawArtisticJamo(ctx, token, glyphSize, {
-        artStyle: shapeConfig.jamoArtStyle,
-        deformAmount: shapeConfig.jamoDeformAmount,
-        shadowBlur: shapeConfig.jamoShadowBlur,
-        strokeWidth: shapeConfig.jamoStrokeWidth,
-        doubleOffset: shapeConfig.jamoDoubleOffset,
-        colorHex: mainColor,
-        accentHex: accentColor,
-        isPrimaryFocus
-      });
-      ctx.restore();
-    }
 
     ctx.restore();
   }

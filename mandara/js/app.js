@@ -1,7 +1,5 @@
 /**
  * [메인 컨트롤러] js/app.js
- * 역할: PARAM_SCHEMA 명세표를 순회하여 모든 슬라이더 UI와 shapeConfig를 자동 양방향 바인딩하고,
- *       오디오·가사·3D Shape 만다라·MP4 녹화 파이프라인을 제어합니다.
  */
 document.addEventListener('DOMContentLoaded', async () => {
   const {
@@ -29,7 +27,16 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   await planner.loadManifest('img/shape_manifest.json');
 
-  // PARAM_SCHEMA 기반 자동 UI 바인딩 및 저장된 값 동기화
+  const layerToggleMap = [
+    { chkId: 'incTemple3DChk', layerKey: 'temple3D' },
+    { chkId: 'incGithubShapeChk', layerKey: 'githubShape' },
+    { chkId: 'incPatternLayerChk', layerKey: 'patternLayer' },
+    { chkId: 'incJamoGlyphsChk', layerKey: 'jamoGlyphs' },
+    { chkId: 'incJamoPointWebChk', layerKey: 'jamoPointWeb' },
+    { chkId: 'incConcaveFrameChk', layerKey: 'concaveFrame' },
+    { chkId: 'incNoiseTextureChk', layerKey: 'noiseTexture' }
+  ];
+
   const syncSchemaToUI = () => {
     for (const item of PARAM_SCHEMA) {
       const inputEl = document.getElementById(item.el);
@@ -48,6 +55,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         else if (item.type === 'percent') valEl.textContent = Math.round(curVal * 100);
         else valEl.textContent = curVal;
       }
+    }
+
+    for (const lt of layerToggleMap) {
+      const el = document.getElementById(lt.chkId);
+      if (el) el.checked = shapeConfig.includeLayers[lt.layerKey] !== false;
     }
   };
 
@@ -73,6 +85,15 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
     });
   }
+
+  for (const lt of layerToggleMap) {
+    const el = document.getElementById(lt.chkId);
+    if (!el) continue;
+    el.addEventListener('change', (e) => {
+      shapeConfig.includeLayers[lt.layerKey] = e.target.checked;
+    });
+  }
+
   syncSchemaToUI();
 
   const shapeSelect = document.getElementById('shapeSelect');
@@ -243,7 +264,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   updateGradientBar();
   playerRecorder.startRenderLoop();
 
-  // 상단 컨트롤 바
   document.getElementById('audioFileInput').addEventListener('change', async (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -312,7 +332,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('exportJsonBtn').addEventListener('click', () => {
     const pkg = promptBuilder.exportProjectPackage(
       {
-        version: '8.0',
+        version: '9.0',
         resolution: shapeConfig.getCanvasDimensions(),
         title: document.getElementById('trackTitle').textContent,
         aspectRatio: shapeConfig.aspectRatio,
@@ -361,7 +381,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
 
-  // 탭 전환 & 전체화면 스튜디오
   const studioPanel = document.getElementById('tab-shape-pattern');
   let lastNormalTabId = 'tab-lyrics';
 
@@ -402,7 +421,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('backToStageBtn').addEventListener('click', closeStudioFullscreen);
   document.getElementById('saveStudioPresetBtn').addEventListener('click', () => {
     if (shapeConfig.saveToLocalStorage()) {
-      alert('3D 조형·Shape 4축·자모 설정이 브라우저에 저장되었습니다!');
+      alert('3D 스튜디오 설정이 브라우저에 저장되었습니다!');
     }
   });
 
@@ -431,7 +450,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  // 탭 1: 가사 & 자막
   document.querySelectorAll('#lyricsInputModeGroup .seg-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('#lyricsInputModeGroup .seg-btn').forEach(b => b.classList.remove('active'));
@@ -455,11 +473,15 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('subtitleModeSelect').addEventListener('change', e => shapeConfig.subtitleMode = e.target.value);
   document.getElementById('safeMarginZoneSelect').addEventListener('change', e => shapeConfig.safeMarginZone = e.target.value);
 
-  // 탭 2: 셀렉트 및 체크박스 바인딩
+  // 탭 2 셀렉트 바인딩
+  document.getElementById('jamoConnectModeSelect').addEventListener('change', e => shapeConfig.jamoConnectMode = e.target.value);
+  document.getElementById('jamoConnectCurveSelect').addEventListener('change', e => shapeConfig.jamoConnectCurve = e.target.value);
+  document.getElementById('frameDeformModeSelect').addEventListener('change', e => shapeConfig.frameDeformMode = e.target.value);
+  document.getElementById('frameReconnectModeSelect').addEventListener('change', e => shapeConfig.frameReconnectMode = e.target.value);
+
   document.getElementById('jamoSyncTargetSelect').addEventListener('change', e => shapeConfig.jamoSyncTarget = e.target.value);
   document.getElementById('jamoArtStyleSelect').addEventListener('change', e => shapeConfig.jamoArtStyle = e.target.value);
   document.getElementById('jamoLayoutSelect').addEventListener('change', e => shapeConfig.jamoLayout = e.target.value);
-  document.getElementById('jamoRotationModeSelect').addEventListener('change', e => shapeConfig.jamoRotationMode = e.target.value);
   document.getElementById('randomizeJamoSeedBtn').addEventListener('click', () => {
     shapeConfig.jamoRandomSeed = Math.floor(Math.random() * 1000) + 1;
   });
@@ -471,7 +493,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('skeletonStyleSelect').addEventListener('change', e => shapeConfig.skeletonStyle = e.target.value);
   document.getElementById('showSafeZoneGuideChk').addEventListener('change', e => shapeConfig.showSafeZoneGuide = e.target.checked);
 
-  // 탭 3: 전개 & 전환 방식
   document.querySelectorAll('#flowModePolicyGroup .seg-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('#flowModePolicyGroup .seg-btn').forEach(b => b.classList.remove('active'));
@@ -497,7 +518,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     lastSceneId = '';
   });
 
-  // 탭 4: 채색 & 노이즈
   document.getElementById('colorThemePresetSelect').addEventListener('change', e => {
     const val = e.target.value;
     shapeConfig.colorThemePreset = val;
@@ -550,7 +570,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
   document.getElementById('autoSubtitleContrastChk').addEventListener('change', e => shapeConfig.autoSubtitleContrast = e.target.checked);
 
-  // 탭 5: 음악 동조
   document.getElementById('bassGainRange').addEventListener('input', e => {
     musicMapper.syncConfig.bassGain = parseFloat(e.target.value);
     document.getElementById('bassGainVal').textContent = e.target.value;
@@ -582,7 +601,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('beatSpawnLayerChk').addEventListener('change', e => musicMapper.syncConfig.beatSpawnLayer = e.target.checked);
   document.getElementById('beatCharPulseChk').addEventListener('change', e => musicMapper.syncConfig.beatCharPulse = e.target.checked);
 
-  // 탭 6: 프롬프트 & 출력
   document.getElementById('styleLockPositiveInput').addEventListener('input', e => { promptBuilder.positiveLock = e.target.value; lastSceneId = ''; });
   document.getElementById('styleLockNegativeInput').addEventListener('input', e => { promptBuilder.negativeLock = e.target.value; lastSceneId = ''; });
   document.getElementById('seedBaseInput').addEventListener('input', e => { promptBuilder.seedBase = parseInt(e.target.value, 10) || 482910; lastSceneId = ''; });

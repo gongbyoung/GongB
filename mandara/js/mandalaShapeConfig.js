@@ -1,7 +1,7 @@
 /**
  * [모듈 5] js/mandalaShapeConfig.js
- * 역할: PARAM_SCHEMA(설정 명세표)를 기반으로 모든 UI 컨트롤을 자동 바인딩하고,
- *       중심 생성·소멸 세대 전환, Shape 4축 심층 연동, 3D 셰이딩, 채색·노이즈·자막 설정을 관리합니다.
+ * 역할: PARAM_SCHEMA 및 레이어 포함/제외(Include/Exclude) 토글, 자모 점 연결(Node Connect),
+ *       자음 사각형 틀 오목·볼록(Concave/Convex) 변형 및 재연결 설정을 관리합니다.
  */
 window.MandalaApp = window.MandalaApp || {};
 
@@ -36,17 +36,24 @@ window.MandalaApp.PARAM_SCHEMA = [
   { key: 'petalCurvature', el: 'petalCurveRange', valEl: 'petalCurveVal', type: 'float', default: 0.68 },
   { key: 'safeMarginRatio', el: 'safeMarginRatioRange', valEl: 'safeMarginRatioVal', type: 'percent', default: 0.24 },
 
-  // 아티스트 자모
+  // 아티스트 자모 & 점 연결 & 오목/볼록 사각형 틀 변형
   { key: 'jamoDeformAmount', el: 'jamoDeformRange', valEl: 'jamoDeformVal', type: 'percent', default: 0.50 },
-  { key: 'jamoWeight', el: 'jamoWeightRange', valEl: 'jamoWeightVal', type: 'percent', default: 0.35 },
+  { key: 'jamoWeight', el: 'jamoWeightRange', valEl: 'jamoWeightVal', type: 'percent', default: 0.42 },
   { key: 'jamoSelfSpinSpeed', el: 'jamoSelfSpinRange', valEl: 'jamoSelfSpinVal', type: 'float', default: 0.70 },
   { key: 'jamoShadowBlur', el: 'jamoShadowBlurRange', valEl: 'jamoShadowBlurVal', type: 'int', default: 12 },
   { key: 'jamoStrokeWidth', el: 'jamoStrokeRange', valEl: 'jamoStrokeVal', type: 'float', default: 1.4 },
   { key: 'jamoDoubleOffset', el: 'jamoDoubleOffsetRange', valEl: 'jamoDoubleOffsetVal', type: 'int', default: 4 },
-  { key: 'jamoScale', el: 'jamoScaleRange', valEl: 'jamoScaleVal', type: 'float', default: 0.70 },
+  { key: 'jamoScale', el: 'jamoScaleRange', valEl: 'jamoScaleVal', type: 'float', default: 0.72 },
   { key: 'jamoCount', el: 'jamoCountRange', valEl: 'jamoCountVal', type: 'int', default: 8 },
   { key: 'jamoJitter', el: 'jamoJitterRange', valEl: 'jamoJitterVal', type: 'percent', default: 0.20 },
   { key: 'jamoInnerHollow', el: 'jamoInnerHollowRange', valEl: 'jamoInnerHollowVal', type: 'percent', default: 0.36 },
+
+  // 자모 점 연결 & 오목/볼록 틀 변형 수치
+  { key: 'jamoConnectAlpha', el: 'jamoConnectAlphaRange', valEl: 'jamoConnectAlphaVal', type: 'percent', default: 0.65 },
+  { key: 'jamoConnectStep', el: 'jamoConnectStepRange', valEl: 'jamoConnectStepVal', type: 'int', default: 1 },
+  { key: 'jamoRadialRepeat', el: 'jamoRadialRepeatRange', valEl: 'jamoRadialRepeatVal', type: 'int', default: 6 },
+  { key: 'frameConcaveConvex', el: 'frameConcaveConvexRange', valEl: 'frameConcaveConvexVal', type: 'float', default: 0.55 },
+  { key: 'frameReconnectAlpha', el: 'frameReconnectAlphaRange', valEl: 'frameReconnectAlphaVal', type: 'percent', default: 0.60 },
 
   // 채색 & 자막
   { key: 'inkTrailAlpha', el: 'inkTrailRange', valEl: 'inkTrailVal', type: 'percent', default: 0.24 },
@@ -56,7 +63,7 @@ window.MandalaApp.PARAM_SCHEMA = [
 
 class MandalaShapeConfig {
   constructor() {
-    this.storageKey = 'mandala_studio_v8_schema_preset';
+    this.storageKey = 'mandala_studio_v9_3d_preset';
     this.resetToDefaults();
     this.loadFromLocalStorage();
   }
@@ -64,12 +71,27 @@ class MandalaShapeConfig {
   resetToDefaults() {
     this.aspectRatio = '16:9';
 
-    // PARAM_SCHEMA 기본값 일괄 주입
     for (const item of window.MandalaApp.PARAM_SCHEMA) {
       this[item.key] = item.default;
     }
 
-    // 선택형(Select / Checkbox) 설정
+    // [넣을 것 / 뺄 것 선택 스위치] - 3D 스튜디오에서 각 요소를 켜고 끌 수 있음
+    this.includeLayers = {
+      temple3D: true,        // 3D 성전 만다라 링 골격
+      githubShape: true,     // GitHub Shape 이미지 레이어
+      patternLayer: true,    // 배경/문양 패턴 레이어
+      jamoGlyphs: true,      // 아티스트 자모 벡터 글리프
+      jamoPointWeb: true,    // 자모 점끼리 연결 + 중심 원형 회전 루프
+      concaveFrame: true,    // 자음 사각형 틀 오목·볼록 변형 및 재연결
+      noiseTexture: true     // 다중 노이즈 질감
+    };
+
+    // 자모 점 연결 & 오목·볼록 사각형 틀 옵션
+    this.jamoConnectMode = 'sequential_ring'; // 'sequential_ring' | 'star_skip' | 'center_spoke'
+    this.jamoConnectCurve = 'smooth';         // 'smooth' | 'straight' | 'zig_zag'
+    this.frameDeformMode = 'mixed_wave';      // 'mixed_wave' | 'concave_pinch' | 'convex_bulge'
+    this.frameReconnectMode = 'vertices_loop'; // 'vertices_loop' | 'midpoints_web' | 'both'
+
     this.shapeSelection = 'auto';
     this.shapeBlendMode = 'screen';
     this.patternSelection = 'auto';
@@ -86,7 +108,7 @@ class MandalaShapeConfig {
     this.showSafeZoneGuide = true;
 
     this.flowModePolicy = 'auto';
-    this.transitionMode = 'dual_wave'; // 'dual_wave' | 'center_emerge' | 'center_vanish'
+    this.transitionMode = 'dual_wave';
 
     this.colorThemePreset = 'auto';
     this.gradientGraph = {
@@ -121,7 +143,7 @@ class MandalaShapeConfig {
       ? plan.activeColorPreset.stops
       : this.gradientGraph.stops;
 
-    const rate = Math.min(1, dt * 2.2); // 세대 전환과 어우러지도록 부드러운 색상 이행
+    const rate = Math.min(1, dt * 2.2);
     for (let i = 0; i < 4; i++) {
       const cur = this.currentGradientStops[i];
       const tgt = targetStops[i] || targetStops[targetStops.length - 1];
@@ -153,6 +175,16 @@ class MandalaShapeConfig {
       if (!raw) return false;
       const data = JSON.parse(raw);
       Object.assign(this, data);
+      this.includeLayers = {
+        temple3D: true,
+        githubShape: true,
+        patternLayer: true,
+        jamoGlyphs: true,
+        jamoPointWeb: true,
+        concaveFrame: true,
+        noiseTexture: true,
+        ...(data.includeLayers || {})
+      };
       if (data.gradientGraph && data.gradientGraph.stops) {
         this.currentGradientStops = JSON.parse(JSON.stringify(data.gradientGraph.stops));
       }
