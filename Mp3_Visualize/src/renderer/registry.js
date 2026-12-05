@@ -14,6 +14,9 @@ import { AuroraCurtainRenderer } from './aurora-curtain.js';
 import { FluidInkRenderer } from './fluid-ink.js';
 import { MatrixPadRenderer } from './matrix-pad.js';
 import { OceanWaveRenderer } from './ocean-wave.js';
+import { CosmicNebulaRenderer } from './cosmic-nebula.js';
+import { FireworksRenderer } from './fireworks.js';
+import { OrganicFlowerRenderer } from './organic-flower.js';
 import { LyricOverlayRenderer } from './lyric-overlay.js';
 
 export const RENDERERS = [
@@ -29,6 +32,9 @@ export const RENDERERS = [
   FluidInkRenderer,
   MatrixPadRenderer,
   OceanWaveRenderer,
+  CosmicNebulaRenderer,
+  FireworksRenderer,
+  OrganicFlowerRenderer,
   LyricOverlayRenderer,
 ];
 
