@@ -89,8 +89,18 @@ class ExportManager {
       fastStart: 'in-memory',
     });
 
+    const frameDurationUs = Math.round(1_000_000 / this.fps);
+
     this.videoEncoder = new window.VideoEncoder({
-      output: (chunk, meta) => this.muxer.addVideoChunk(chunk, meta),
+      output: (chunk, meta) => {
+        if (Number.isFinite(chunk.duration) && chunk.duration >= 0) {
+          this.muxer.addVideoChunk(chunk, meta);
+        } else {
+          const data = new Uint8Array(chunk.byteLength);
+          chunk.copyTo(data);
+          this.muxer.addVideoChunkRaw(data, chunk.type, chunk.timestamp, frameDurationUs, meta);
+        }
+      },
       error: (e) => console.error('[VideoEncoder]', e),
     });
 
@@ -111,7 +121,7 @@ class ExportManager {
       lastEncodeTime = now;
 
       const timestampUs = Math.round((this.frameCount / this.fps) * 1_000_000);
-      const frame = new window.VideoFrame(c, { timestamp: timestampUs });
+      const frame = new window.VideoFrame(c, { timestamp: timestampUs, duration: frameDurationUs });
       this.videoEncoder.encode(frame, { keyFrame: this.frameCount % 60 === 0 });
       frame.close();
       this.frameCount++;
