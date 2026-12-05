@@ -30,6 +30,66 @@ const JAMO_TO_KEY = {
   'ㅋ': 'Z', 'ㅌ': 'X', 'ㅊ': 'C', 'ㅍ': 'V', 'ㅠ': 'B', 'ㅜ': 'N', 'ㅡ': 'M',
 };
 
+// 한글 문자열을 타자 시퀀스 스텝으로 분해 (KeyboardLyricRenderer & LyricOverlayRenderer 공용)
+export function buildTypingSteps(text) {
+  const steps = [];
+  let prefix = '';
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '\n') {
+      prefix += '\n';
+      steps.push({ keyId: 'ENT', displayStr: prefix });
+      continue;
+    }
+    if (ch === ' ') {
+      prefix += ' ';
+      steps.push({ keyId: 'SPACE', displayStr: prefix });
+      continue;
+    }
+
+    const code = ch.charCodeAt(0);
+    if (code >= 0xac00 && code <= 0xd7a3) {
+      const offset = code - 0xac00;
+      const choIdx = Math.floor(offset / (21 * 28));
+      const jungIdx = Math.floor((offset % (21 * 28)) / 28);
+      const jongIdx = offset % 28;
+
+      // 1) 초성
+      const choChar = CHOSEONG[choIdx];
+      steps.push({ keyId: JAMO_TO_KEY[choChar] || 'SPACE', displayStr: prefix + choChar });
+
+      // 2) 중성 (복합 모음 첫 입력 시 단모음 조합 먼저 표시)
+      const BASE_JUNG_INDEX = { 'ㅗ': 8, 'ㅜ': 13, 'ㅡ': 18 };
+      const jungEntry = JUNGSEONG[jungIdx];
+      const jungChars = Array.isArray(jungEntry) ? jungEntry : [jungEntry];
+      jungChars.forEach((jc, idx) => {
+        const curJungIdx = idx < jungChars.length - 1 ? (BASE_JUNG_INDEX[jc] ?? jungIdx) : jungIdx;
+        const partialChar = String.fromCharCode(0xac00 + choIdx * 21 * 28 + curJungIdx * 28);
+        steps.push({ keyId: JAMO_TO_KEY[jc] || 'SPACE', displayStr: prefix + partialChar });
+      });
+
+      // 3) 종성 (겹받침 지원)
+      if (jongIdx > 0) {
+        const jongEntry = JONGSEONG[jongIdx];
+        const jongChars = Array.isArray(jongEntry) ? jongEntry : [jongEntry];
+        jongChars.forEach((jc) => {
+          steps.push({ keyId: JAMO_TO_KEY[jc] || 'SPACE', displayStr: prefix + ch });
+        });
+      }
+
+      prefix += ch;
+    } else {
+      const upper = ch.toUpperCase();
+      const keyId = JAMO_TO_KEY[ch] || (/^[A-Z0-9.,/]$/.test(upper) ? upper : 'SPACE');
+      prefix += ch;
+      steps.push({ keyId, displayStr: prefix });
+    }
+  }
+
+  return steps;
+}
+
 // 5행 컴팩트 기계식 키보드 레이아웃 (75% / 65% 스타일)
 const KEYBOARD_ROWS = [
   [
@@ -129,6 +189,16 @@ export class KeyboardLyricRenderer extends BaseRenderer {
         ],
         default: 'cyber',
       },
+      {
+        key: 'showDisplay',
+        label: '상단 자막창 표시 (단일 가사=숨김)',
+        type: 'select',
+        options: [
+          { value: 'hide', label: '숨김 (Lyric + Calligraphy 연동)' },
+          { value: 'show', label: '자체 터미널 창 표시' },
+        ],
+        default: 'hide',
+      },
       { key: 'typingWindow', label: '타이핑 완료 구간 (비율)', type: 'range', min: 0.35, max: 0.95, step: 0.05, default: 0.72 },
       { key: 'kbScale', label: '키보드 크기 (Scale)', type: 'range', min: 0.65, max: 1.25, step: 0.05, default: 1.0 },
       { key: 'kbY', label: '키보드 위치 (Y %)', type: 'range', min: 0.45, max: 0.85, step: 0.02, default: 0.68 },
@@ -147,64 +217,9 @@ export class KeyboardLyricRenderer extends BaseRenderer {
     this.smoothBass = 0;
   }
 
-  // 한글 문자열을 타자 시퀀스 스텝으로 분해 (자모 단위 조합 문자열 포함)
+  // 한글 문자열을 타자 시퀀스 스텝으로 분해 (LyricOverlayRenderer와 공용)
   _buildTypingSteps(text) {
-    const steps = [];
-    let prefix = '';
-
-    for (let i = 0; i < text.length; i++) {
-      const ch = text[i];
-      if (ch === '\n') {
-        prefix += '\n';
-        steps.push({ keyId: 'ENT', displayStr: prefix });
-        continue;
-      }
-      if (ch === ' ') {
-        prefix += ' ';
-        steps.push({ keyId: 'SPACE', displayStr: prefix });
-        continue;
-      }
-
-      const code = ch.charCodeAt(0);
-      if (code >= 0xac00 && code <= 0xd7a3) {
-        const offset = code - 0xac00;
-        const choIdx = Math.floor(offset / (21 * 28));
-        const jungIdx = Math.floor((offset % (21 * 28)) / 28);
-        const jongIdx = offset % 28;
-
-        // 1) 초성
-        const choChar = CHOSEONG[choIdx];
-        steps.push({ keyId: JAMO_TO_KEY[choChar] || 'SPACE', displayStr: prefix + choChar });
-
-        // 2) 중성 (복합 모음 첫 입력 시 단모음 조합 먼저 표시)
-        const BASE_JUNG_INDEX = { 'ㅗ': 8, 'ㅜ': 13, 'ㅡ': 18 };
-        const jungEntry = JUNGSEONG[jungIdx];
-        const jungChars = Array.isArray(jungEntry) ? jungEntry : [jungEntry];
-        jungChars.forEach((jc, idx) => {
-          const curJungIdx = idx < jungChars.length - 1 ? (BASE_JUNG_INDEX[jc] ?? jungIdx) : jungIdx;
-          const partialChar = String.fromCharCode(0xac00 + choIdx * 21 * 28 + curJungIdx * 28);
-          steps.push({ keyId: JAMO_TO_KEY[jc] || 'SPACE', displayStr: prefix + partialChar });
-        });
-
-        // 3) 종성 (겹받침 지원)
-        if (jongIdx > 0) {
-          const jongEntry = JONGSEONG[jongIdx];
-          const jongChars = Array.isArray(jongEntry) ? jongEntry : [jongEntry];
-          jongChars.forEach((jc) => {
-            steps.push({ keyId: JAMO_TO_KEY[jc] || 'SPACE', displayStr: prefix + ch });
-          });
-        }
-
-        prefix += ch;
-      } else {
-        const upper = ch.toUpperCase();
-        const keyId = JAMO_TO_KEY[ch] || (/^[A-Z0-9.,/]$/.test(upper) ? upper : 'SPACE');
-        prefix += ch;
-        steps.push({ keyId, displayStr: prefix });
-      }
-    }
-
-    return steps;
+    return buildTypingSteps(text);
   }
 
   _triggerKey(keyId, x, y, accentColor) {
@@ -327,42 +342,44 @@ export class KeyboardLyricRenderer extends BaseRenderer {
     ctx.fillRect(kbX - kbW * 0.25, kbY - kbH * 0.35, kbW * 1.5, kbH * 1.7);
     ctx.restore();
 
-    // 5. 상단 글래스 타이핑 디스플레이 (가사 표시부)
-    const dispW = Math.min(kbW * 0.92, width * 0.9);
-    const dispH = Math.max(96, unitW * 1.65);
-    const dispX = (width - dispW) * 0.5;
-    const dispY = Math.max(48, kbY - dispH - Math.max(24, height * 0.045));
+    // 5. 상단 글래스 타이핑 디스플레이 (방안 B: showDisplay === 'show'일 때만 표시, 기본은 Lyric + Calligraphy 단일 출력)
+    if (params.showDisplay === 'show') {
+      const dispW = Math.min(kbW * 0.92, width * 0.9);
+      const dispH = Math.max(96, unitW * 1.65);
+      const dispX = (width - dispW) * 0.5;
+      const dispY = Math.max(48, kbY - dispH - Math.max(24, height * 0.045));
 
-    ctx.save();
-    ctx.fillStyle = theme.chassis;
-    ctx.strokeStyle = theme.chassisBorder;
-    ctx.lineWidth = 1.5;
-    this._roundRect(ctx, dispX, dispY, dispW, dispH, 16);
-    ctx.fill();
-    ctx.stroke();
-
-    // 디스플레이 상단 미니 상태바 (터미널 감성 점 3개 + 오디오 레벨 바)
-    const dotY = dispY + 18;
-    ['#f43f5e', '#f59e0b', '#10b981'].forEach((c, idx) => {
-      ctx.fillStyle = c;
-      ctx.beginPath();
-      ctx.arc(dispX + 20 + idx * 14, dotY, 4, 0, Math.PI * 2);
+      ctx.save();
+      ctx.fillStyle = theme.chassis;
+      ctx.strokeStyle = theme.chassisBorder;
+      ctx.lineWidth = 1.5;
+      this._roundRect(ctx, dispX, dispY, dispW, dispH, 16);
       ctx.fill();
-    });
+      ctx.stroke();
 
-    // 타이핑 텍스트 + 블링크 커서
-    const fontSize = Math.round(Math.min(isPortrait ? 34 : 46, dispH * 0.36));
-    ctx.font = `700 ${fontSize}px "Noto Sans KR", "Malgun Gothic", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const cursorBlink = Math.floor(now * 2.6) % 2 === 0 ? '|' : ' ';
-    const showText = typedText ? `${typedText}${cursorBlink}` : (subtitle ? '' : '♪ ...');
+      // 디스플레이 상단 미니 상태바 (터미널 감성 점 3개 + 오디오 레벨 바)
+      const dotY = dispY + 18;
+      ['#f43f5e', '#f59e0b', '#10b981'].forEach((c, idx) => {
+        ctx.fillStyle = c;
+        ctx.beginPath();
+        ctx.arc(dispX + 20 + idx * 14, dotY, 4, 0, Math.PI * 2);
+        ctx.fill();
+      });
 
-    ctx.shadowColor = theme.accent;
-    ctx.shadowBlur = 12 + this.smoothBass * 18;
-    ctx.fillStyle = theme.textMain;
-    ctx.fillText(showText, width * 0.5, dispY + dispH * 0.56, dispW - 48);
-    ctx.restore();
+      // 타이핑 텍스트 + 블링크 커서
+      const fontSize = Math.round(Math.min(isPortrait ? 34 : 46, dispH * 0.36));
+      ctx.font = `700 ${fontSize}px "Noto Sans KR", "Malgun Gothic", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const cursorBlink = Math.floor(now * 2.6) % 2 === 0 ? '|' : ' ';
+      const showText = typedText ? `${typedText}${cursorBlink}` : (subtitle ? '' : '♪ ...');
+
+      ctx.shadowColor = theme.accent;
+      ctx.shadowBlur = 12 + this.smoothBass * 18;
+      ctx.fillStyle = theme.textMain;
+      ctx.fillText(showText, width * 0.5, dispY + dispH * 0.56, dispW - 48);
+      ctx.restore();
+    }
 
     // 6. 키보드 하우징(프레임) 그리기
     ctx.save();

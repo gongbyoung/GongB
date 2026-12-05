@@ -6,6 +6,7 @@
  */
 import { BaseRenderer } from './base-renderer.js';
 import { easeOutCubic, hexToRgbString } from '../core/utils.js';
+import { buildTypingSteps } from './keyboard-lyric.js';
 
 const MOTIF_KEYWORDS = [
   { words: ['꽃', '봄', '피어'], color: '#ff6f91' },
@@ -35,6 +36,7 @@ export class LyricOverlayRenderer extends BaseRenderer {
           { value: 'ballad-wave', label: '발라드 물결 페이드 (Wave)' },
           { value: 'rock-shake', label: '록 에너지 진동 (Rock)' },
           { value: 'vertical-seal', label: '고전 세로쓰기 + 낙관 (Seal)' },
+          { value: 'keyboard-sync', label: '키보드 자모 타이핑 (Keyboard Sync)' },
         ],
       },
       {
@@ -137,7 +139,11 @@ export class LyricOverlayRenderer extends BaseRenderer {
     const matchedMotif = MOTIF_KEYWORDS.find((m) => m.words.some((w) => text.includes(w)));
     const sparkColor = matchedMotif ? matchedMotif.color : '#fde68a';
 
-    const preset = params.kineticPreset || 'brush-write';
+    const rawPreset = params.kineticPreset || 'brush-write';
+    const isKeyboardMode = storeState.activeBaseMode === 'keyboard-lyric';
+    const preset = rawPreset === 'keyboard-sync' || (isKeyboardMode && rawPreset === 'brush-write')
+      ? 'keyboard-sync'
+      : rawPreset;
     const fontSize = params.fontSize || 92;
     const fontFamily = storeState.customFontLoadedFamily || params.fontFamily || "'Nanum Brush Script', cursive";
     const color = params.textColor || '#ffffff';
@@ -151,6 +157,48 @@ export class LyricOverlayRenderer extends BaseRenderer {
     ctx.save();
     ctx.font = `bold ${fontSize}px ${fontFamily}`;
     ctx.textBaseline = 'middle';
+
+    // [모드 K] 키보드 자모 분해 타이핑 연동 (방안 B: FONT TTF·캘리그라피 폰트 그대로 한 타씩 조합)
+    if (preset === 'keyboard-sync') {
+      const kbParams = storeState.modeParams?.['keyboard-lyric'] || {};
+      const typingEndRatio = kbParams.typingWindow ?? 0.72;
+      const steps = this.cachedKbSubId === `${subtitle.start}_${text}`
+        ? this.cachedKbSteps
+        : (this.cachedKbSubId = `${subtitle.start}_${text}`, this.cachedKbSteps = buildTypingSteps(text));
+
+      const progress = Math.min(1, Math.max(0, elapsed / (subDur * typingEndRatio)));
+      let typedText = '';
+      if (steps.length > 0) {
+        const curIdx = Math.min(steps.length - 1, Math.floor(progress * steps.length));
+        typedText = progress >= 1 ? text : steps[curIdx].displayStr;
+
+        if (curIdx > (this.lastKbStepIdx ?? -1)) {
+          this.lastKbStepIdx = curIdx;
+          const tw = ctx.measureText(typedText).width;
+          const baseYAuto = height * (isKeyboardMode && Math.abs((params.yPosRatio ?? 0.80) - 0.80) < 0.005 ? 0.28 : (params.yPosRatio ?? 0.80));
+          this._spawnCharSparks(width * 0.5 + tw * 0.5, baseYAuto, sparkColor, 4);
+        } else if (curIdx < (this.lastKbStepIdx ?? -1)) {
+          this.lastKbStepIdx = curIdx;
+        }
+      }
+
+      const baseY = height * (isKeyboardMode && Math.abs((params.yPosRatio ?? 0.80) - 0.80) < 0.005 ? 0.28 : (params.yPosRatio ?? 0.80));
+      const cursorBlink = Math.floor(now * 2.8) % 2 === 0 ? '|' : '';
+      const displayStr = `${typedText}${cursorBlink}`;
+
+      ctx.textAlign = 'center';
+      ctx.globalAlpha = exitAlpha;
+      ctx.shadowColor = `rgba(${rgb}, 0.85)`;
+      ctx.shadowBlur = 18 + audio.bass * 18;
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.78)';
+      ctx.lineWidth = Math.max(3, fontSize * 0.08);
+      ctx.lineJoin = 'round';
+      ctx.strokeText(displayStr, width * 0.5, baseY, width * 0.9);
+      ctx.fillStyle = `rgba(${rgb}, 1)`;
+      ctx.fillText(displayStr, width * 0.5, baseY, width * 0.9);
+      ctx.restore();
+      return;
+    }
 
     // [모드 A] 세로쓰기 서예 + 붉은 낙관 도장 (caligraphy 통합)
     if (preset === 'vertical-seal') {
