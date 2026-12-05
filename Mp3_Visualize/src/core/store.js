@@ -7,7 +7,7 @@ import { eventBus } from './event-bus.js';
 
 const initialState = {
   // 현재 활성화된 베이스 렌더러 ID & 켜진 오버레이 ID 목록
-  activeBaseMode: 'paint-wipe',
+  activeBaseMode: 'polar-reactor',
   activeOverlays: ['lyric-overlay'],
 
   // 글로벌 출력 & 오디오 설정

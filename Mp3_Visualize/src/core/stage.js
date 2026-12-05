@@ -5,6 +5,7 @@
 import { store } from './store.js';
 import { eventBus } from './event-bus.js';
 import { audioEngine } from './audio.js';
+import { postFX } from './post-fx.js';
 import { getRendererById } from '../renderer/registry.js';
 
 class StageManager {
@@ -123,6 +124,9 @@ class StageManager {
           const params = store.getModeParams(inst.constructor.meta.id);
           inst.render(this.ctx, { ...renderState, params });
         });
+
+        // 전역 시네마틱 블룸 & 비트 플래시 후처리
+        postFX.apply(this.ctx, this.canvas, audio, { bloom: 0.45 });
       }
 
       eventBus.emit('stage:frameRendered', { canvas: this.canvas, now });
