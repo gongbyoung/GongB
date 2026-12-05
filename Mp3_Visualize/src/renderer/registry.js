@@ -7,6 +7,9 @@ import { PolarReactorRenderer } from './polar-reactor.js';
 import { PaintWipeRenderer } from './paint-wipe.js';
 import { ReactiveRenderer } from './reactive.js';
 import { SpectrumRenderer } from './spectrum.js';
+import { RhythmHighwayRenderer } from './rhythm-highway.js';
+import { InfiniteMandalaRenderer } from './infinite-mandala.js';
+import { KaleidoscopeRenderer } from './kaleidoscope.js';
 import { LyricOverlayRenderer } from './lyric-overlay.js';
 
 export const RENDERERS = [
@@ -14,6 +17,9 @@ export const RENDERERS = [
   PaintWipeRenderer,
   ReactiveRenderer,
   SpectrumRenderer,
+  RhythmHighwayRenderer,
+  InfiniteMandalaRenderer,
+  KaleidoscopeRenderer,
   LyricOverlayRenderer,
 ];
 
