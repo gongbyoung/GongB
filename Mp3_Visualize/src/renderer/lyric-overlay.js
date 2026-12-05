@@ -1,8 +1,8 @@
 /**
  * src/renderer/lyric-overlay.js
- * [오버레이 레이어] 뮤직비디오급 키네틱 캘리그라피 + 모티프 파티클
- * - 단순 네모 잘라내기 대신 한 글자씩(Character-by-Character) 탄성 스케일 + 블러→선명 모션
- * - 글자 등장 궤적을 따라 금빛/먹물 빛 입자가 흩어지며, 오디오 비트에 반응하는 글로우 적용
+ * [오버레이 통합 레이어]
+ * - caligraphy 폴더 통합: 세로쓰기 레이아웃, 붉은 낙관 도장(Seal), 붓털 흔들림
+ * - font_visual 폴더 통합: 5대 장르별 키네틱 타이포 모션 프리셋 (캘리그라피/팝/발라드/록/서예)
  */
 import { BaseRenderer } from './base-renderer.js';
 import { easeOutCubic, hexToRgbString } from '../core/utils.js';
@@ -24,6 +24,19 @@ export class LyricOverlayRenderer extends BaseRenderer {
 
   static getControlsSchema() {
     return [
+      {
+        key: 'kineticPreset',
+        type: 'select',
+        label: '모션 프리셋 (Font Visual)',
+        default: 'brush-write',
+        options: [
+          { value: 'brush-write', label: '캘리그라피 붓글씨 (Brush)' },
+          { value: 'kinetic-pop', label: 'LED 키네틱 팝인 (Pop)' },
+          { value: 'ballad-wave', label: '발라드 물결 페이드 (Wave)' },
+          { value: 'rock-shake', label: '록 에너지 진동 (Rock)' },
+          { value: 'vertical-seal', label: '고전 세로쓰기 + 낙관 (Seal)' },
+        ],
+      },
       {
         key: 'fontFamily',
         type: 'select',
@@ -63,8 +76,29 @@ export class LyricOverlayRenderer extends BaseRenderer {
     }
   }
 
-  render(ctx, { width, height, audio, subtitle, storeState, params }) {
-    // 스파크 파티클 업데이트 & 그리기
+  /** caligraphy/js/engine_fluid.js의 전통 붉은 낙관 도장(Seal) 이관 */
+  _drawSeal(ctx, x, y, size, label = '詩韻', alpha = 1.0) {
+    if (alpha <= 0.01) return;
+    ctx.save();
+    ctx.globalAlpha = alpha * 0.92;
+    ctx.fillStyle = '#bb1b27';
+    ctx.fillRect(x, y, size, size);
+    ctx.strokeStyle = '#e2303c';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x, y, size, size);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `bold ${Math.round(size * 0.42)}px "Batang", serif`;
+    ctx.fillText(label[0] || '詩', x + size / 2, y + size * 0.34);
+    if (label[1]) {
+      ctx.fillText(label[1], x + size / 2, y + size * 0.72);
+    }
+    ctx.restore();
+  }
+
+  render(ctx, { width, height, audio, subtitle, storeState, params, now }) {
     if (this.sparks.length > 0) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
@@ -95,7 +129,6 @@ export class LyricOverlayRenderer extends BaseRenderer {
     const subDur = Math.max(0.25, subtitle.end - subtitle.start);
     const elapsed = Math.max(0, audio.currentTime - subtitle.start);
 
-    // 자막 바뀜 감지
     if (this.lastSubId !== subtitle.id) {
       this.lastSubId = subtitle.id;
       this.lastCharIdx = -1;
@@ -104,37 +137,72 @@ export class LyricOverlayRenderer extends BaseRenderer {
     const matchedMotif = MOTIF_KEYWORDS.find((m) => m.words.some((w) => text.includes(w)));
     const sparkColor = matchedMotif ? matchedMotif.color : '#fde68a';
 
+    const preset = params.kineticPreset || 'brush-write';
     const fontSize = params.fontSize || 92;
     const fontFamily = storeState.customFontLoadedFamily || params.fontFamily || "'Nanum Brush Script', cursive";
     const color = params.textColor || '#ffffff';
     const rgb = hexToRgbString(color);
 
+    const writeTotal = Math.min(1.6, subDur * 0.48);
+    const perCharWindow = writeTotal / Math.max(1, chars.length);
+    const timeLeft = subtitle.end - audio.currentTime;
+    const exitAlpha = timeLeft < 0.25 ? Math.max(0, timeLeft / 0.25) : 1;
+
     ctx.save();
     ctx.font = `bold ${fontSize}px ${fontFamily}`;
     ctx.textBaseline = 'middle';
-    ctx.textAlign = 'left';
 
-    // 각 글자의 너비를 측정해 중앙 정렬 시작점 계산
+    // [모드 A] 세로쓰기 서예 + 붉은 낙관 도장 (caligraphy 통합)
+    if (preset === 'vertical-seal') {
+      ctx.textAlign = 'center';
+      const colX = width * 0.82;
+      const lineH = fontSize * 1.08;
+      const totalH = chars.length * lineH;
+      const startY = Math.max(fontSize, (height - totalH) / 2);
+
+      chars.forEach((ch, idx) => {
+        const charStart = idx * perCharWindow * 0.7;
+        const localProg = Math.max(0, Math.min(1, (elapsed - charStart) / Math.max(0.18, perCharWindow * 1.5)));
+        if (localProg <= 0) return;
+
+        const eased = easeOutCubic(localProg);
+        const cy = startY + idx * lineH;
+        const scale = 1.28 - 0.28 * eased;
+
+        ctx.save();
+        ctx.translate(colX, cy);
+        ctx.scale(scale, scale);
+        ctx.globalAlpha = eased * exitAlpha;
+        ctx.shadowColor = 'rgba(0,0,0,0.9)';
+        ctx.shadowBlur = 14;
+        ctx.fillStyle = `rgba(${rgb}, 1)`;
+        ctx.fillText(ch, 0, 0);
+        ctx.restore();
+      });
+
+      // 우측 하단 붉은 낙관 도장 찍기
+      const sealProg = Math.max(0, Math.min(1, (elapsed - writeTotal * 0.7) / 0.35));
+      if (sealProg > 0) {
+        this._drawSeal(ctx, colX - 28, Math.min(height - 90, startY + totalH + 16), 56, '詩韻', sealProg * exitAlpha);
+      }
+      ctx.restore();
+      return;
+    }
+
+    // [모드 B] 가로쓰기 키네틱 타이포 (brush-write / kinetic-pop / ballad-wave / rock-shake)
+    ctx.textAlign = 'left';
     const charWidths = chars.map((ch) => ctx.measureText(ch).width);
     const totalW = charWidths.reduce((a, b) => a + b, 0);
     let cursorX = (width - totalW) / 2;
     const baseY = height * (params.yPosRatio ?? 0.80);
 
-    // 자막 뒤 시네마틱 가독성 소프트 배너
+    // 시네마틱 소프트 배너
     const bannerGrad = ctx.createLinearGradient(0, baseY - fontSize * 0.9, 0, baseY + fontSize * 0.9);
     bannerGrad.addColorStop(0, 'rgba(0,0,0,0)');
     bannerGrad.addColorStop(0.5, 'rgba(0,0,0,0.42)');
     bannerGrad.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = bannerGrad;
     ctx.fillRect(0, baseY - fontSize * 0.9, width, fontSize * 1.8);
-
-    // 전체 등장 시간 (문장 길이의 45% 또는 최대 1.6초)
-    const writeTotal = Math.min(1.6, subDur * 0.48);
-    const perCharWindow = writeTotal / Math.max(1, chars.length);
-
-    // 종료 직전 부드러운 페이드 아웃 (마지막 0.25초)
-    const timeLeft = subtitle.end - audio.currentTime;
-    const exitAlpha = timeLeft < 0.25 ? Math.max(0, timeLeft / 0.25) : 1;
 
     chars.forEach((ch, idx) => {
       const charStart = idx * perCharWindow * 0.72;
@@ -143,23 +211,41 @@ export class LyricOverlayRenderer extends BaseRenderer {
 
       if (localProg > 0) {
         const eased = easeOutCubic(localProg);
-        // 새로 써지기 시작하는 글자 위치에서 빛 입자 방출
         if (idx > this.lastCharIdx && localProg > 0.05 && ch.trim() !== '') {
           this.lastCharIdx = idx;
           this._spawnCharSparks(cursorX + cw / 2, baseY, sparkColor, 7);
         }
 
-        const scale = 1.38 - 0.38 * eased;
-        const offsetY = (1 - eased) * 14;
+        let scale = 1.38 - 0.38 * eased;
+        let offsetX = 0;
+        let offsetY = (1 - eased) * 14;
+        let rot = 0;
+
+        if (preset === 'kinetic-pop') {
+          // 탄성 팝인 + 비트 펌핑
+          scale = (eased < 0.7 ? eased * 1.6 : 1.12 - (eased - 0.7) * 0.4) * (1 + audio.bass * 0.14);
+          offsetY = 0;
+        } else if (preset === 'ballad-wave') {
+          // 부드러운 물결 부유
+          scale = 1.0;
+          offsetY = Math.sin(now * 2.6 + idx * 0.5) * 7 + (1 - eased) * 20;
+        } else if (preset === 'rock-shake') {
+          // 록 에너지 진동 + 회전 타격
+          scale = 1 + audio.bass * 0.25;
+          offsetX = (Math.random() - 0.5) * audio.bass * 16;
+          offsetY = (Math.random() - 0.5) * audio.bass * 16;
+          rot = (1 - eased) * 0.35;
+        }
+
         const alpha = eased * exitAlpha;
 
         ctx.save();
-        ctx.translate(cursorX + cw / 2, baseY + offsetY);
+        ctx.translate(cursorX + cw / 2 + offsetX, baseY + offsetY);
+        ctx.rotate(rot);
         ctx.scale(scale, scale);
         ctx.globalAlpha = alpha;
 
-        // 오디오 반응형 은은한 빛 번짐 + 선명한 다크 섀도우
-        ctx.shadowColor = `rgba(0, 0, 0, 0.92)`;
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.92)';
         ctx.shadowBlur = 14 + (1 - eased) * 16;
         ctx.shadowOffsetX = 3;
         ctx.shadowOffsetY = 4;
@@ -167,10 +253,9 @@ export class LyricOverlayRenderer extends BaseRenderer {
         ctx.fillStyle = `rgba(${rgb}, 1)`;
         ctx.fillText(ch, -cw / 2, 0);
 
-        // 비트가 강할 때 살짝 글로우 하이라이트 덧입힘
         if (audio.bass > 0.45) {
           ctx.globalCompositeOperation = 'lighter';
-          ctx.globalAlpha = alpha * (audio.bass - 0.45) * 0.6;
+          ctx.globalAlpha = alpha * (audio.bass - 0.45) * 0.65;
           ctx.shadowColor = sparkColor;
           ctx.shadowBlur = 22;
           ctx.fillText(ch, -cw / 2, 0);

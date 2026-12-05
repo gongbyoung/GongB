@@ -9,6 +9,7 @@ import { store } from '../core/store.js';
 import { eventBus } from '../core/event-bus.js';
 import { audioEngine } from '../core/audio.js';
 import { buildSRT, showToast } from '../core/utils.js';
+import { analyzePoemText } from './poem-analyzer.js';
 
 class SrtMakerTool {
   constructor() {
@@ -34,6 +35,7 @@ class SrtMakerTool {
     document.getElementById('btnSrtReset')?.addEventListener('click', () => this.reset());
     document.getElementById('btnSrtApply')?.addEventListener('click', () => this.applyToCanvas());
     document.getElementById('btnSrtDownload')?.addEventListener('click', () => this.downloadSrt());
+    document.getElementById('btnSrtAnalyze')?.addEventListener('click', () => this.analyzeAndApplyMood());
 
     // 단축키: 작업실이 열려 있고 textarea 포커스가 아닐 때 SPACE(싱크) / Backspace(Undo)
     window.addEventListener('keydown', (e) => {
@@ -172,6 +174,23 @@ class SrtMakerTool {
     if (!silent) {
       showToast(`자막 ${this.records.length}개가 캔버스에 즉시 적용되었습니다.`);
     }
+  }
+
+  analyzeAndApplyMood() {
+    const rawText = this.lyricInput ? this.lyricInput.value : '';
+    const result = analyzePoemText(rawText);
+
+    // 자막 오버레이 파라미터 자동 세팅
+    store.setModeParam('lyric-overlay', 'fontFamily', result.fontFamily);
+    store.setModeParam('lyric-overlay', 'kineticPreset', result.kineticPreset);
+
+    // 추천 비주얼 모드 색상도 함께 세팅
+    store.setModeParam(result.recommendedMode, 'accentColor', result.accentColor);
+    store.setModeParam(result.recommendedMode, 'primaryColor', result.accentColor);
+    store.setModeParam(result.recommendedMode, 'secondaryColor', result.secondaryColor);
+
+    const kwTxt = result.matchedKeywords.length > 0 ? ` [${result.matchedKeywords.slice(0, 3).join(', ')}]` : '';
+    showToast(`분석 완료: ${result.mood}${kwTxt} → 스타일 자동 적용!`);
   }
 
   downloadSrt() {
