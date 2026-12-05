@@ -9,6 +9,11 @@ import { ReactiveRenderer } from './reactive.js';
 import { RhythmHighwayRenderer } from './rhythm-highway.js';
 import { SkyCloudRenderer } from './sky-cloud.js';
 import { KeyboardLyricRenderer } from './keyboard-lyric.js';
+import { MeteorShowerRenderer } from './meteor-shower.js';
+import { AuroraCurtainRenderer } from './aurora-curtain.js';
+import { FluidInkRenderer } from './fluid-ink.js';
+import { MatrixPadRenderer } from './matrix-pad.js';
+import { OceanWaveRenderer } from './ocean-wave.js';
 import { LyricOverlayRenderer } from './lyric-overlay.js';
 
 export const RENDERERS = [
@@ -19,6 +24,11 @@ export const RENDERERS = [
   RhythmHighwayRenderer,
   SkyCloudRenderer,
   KeyboardLyricRenderer,
+  MeteorShowerRenderer,
+  AuroraCurtainRenderer,
+  FluidInkRenderer,
+  MatrixPadRenderer,
+  OceanWaveRenderer,
   LyricOverlayRenderer,
 ];
 
