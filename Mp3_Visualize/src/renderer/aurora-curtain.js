@@ -1,26 +1,27 @@
 /**
  * src/renderer/aurora-curtain.js
- * [Aurora Curtain — 015_three_p5_aurora.js 3중 물리 법칙 GLSL 오로라 커튼]
- * - Layer 1(저음): 스케일·진폭 팽창 / Layer 2(중음): 흐름 속도 가속 / Layer 3(고음): 빛 확산
- * - 밤하늘 별빛 + 시퀀스 배경 이미지 위에 오로라 커튼을 'screen' 블렌드로 환상적으로 합성
+ * [Aurora Curtain — 리얼 북극 오로라 커튼 (청색/녹색/보라 계열 & 커튼 겹 수 조절)]
+ * - 윤슬처럼 자잘하게 겹치던 파동을 정리하고, 실제 북극 하늘처럼 부드럽고 웅장한
+ *   수직 빛기둥 커튼 형태로 재설계
+ * - 겹 수(curtainCount)와 번짐(diffusion) 옵션으로 밀도를 원하는 대로 조절 가능
  */
 import { BaseRenderer } from './base-renderer.js';
 
 const AURORA_THEMES = {
-  classic: {
-    c1: [0.05, 0.95, 0.65], // 에메랄드 민트
-    c2: [0.18, 0.55, 1.00], // 북극 블루
-    c3: [0.78, 0.22, 0.95], // 바이올렛 엣지
+  arcticGreen: {
+    c1: [0.06, 0.92, 0.58], // 에메랄드 그린
+    c2: [0.08, 0.72, 0.88], // 북극 시안 블루
+    c3: [0.16, 0.36, 0.86], // 딥 코발트 블루
   },
-  neonCosmic: {
-    c1: [1.00, 0.05, 0.38], // 기존 015호 마젠타
-    c2: [0.00, 1.00, 0.80], // 기존 015호 시안
-    c3: [1.00, 0.80, 0.05], // 기존 015호 골드
+  auroraViolet: {
+    c1: [0.08, 0.88, 0.66], // 오로라 민트
+    c2: [0.22, 0.52, 0.96], // 북극 블루
+    c3: [0.58, 0.24, 0.92], // 은은한 바이올렛
   },
-  polarPink: {
-    c1: [0.98, 0.35, 0.68],
-    c2: [0.42, 0.88, 0.96],
-    c3: [0.65, 0.38, 1.00],
+  iceBlue: {
+    c1: [0.18, 0.94, 0.86], // 아이스 민트
+    c2: [0.12, 0.62, 0.98], // 글레이셔 블루
+    c3: [0.32, 0.34, 0.88], // 미드나잇 블루
   },
 };
 
@@ -36,26 +37,25 @@ export class AuroraCurtainRenderer extends BaseRenderer {
       {
         key: 'palette',
         type: 'select',
-        label: '오로라 채색 (Color Style)',
-        default: 'neonCosmic',
+        label: '오로라 채색 (Aurora Color)',
+        default: 'arcticGreen',
         options: [
-          { value: 'neonCosmic', label: '기존 네온 코스믹 (Magenta/Cyan/Gold)' },
-          { value: 'classic', label: '북극 에메랄드 (Emerald/Blue/Violet)' },
-          { value: 'polarPink', label: '몽환 핑크 오로라 (Pink/Aqua)' },
+          { value: 'arcticGreen', label: '리얼 북극 녹색·청색 (Emerald/Blue)' },
+          { value: 'auroraViolet', label: '녹색·청색·보라 (Green/Blue/Violet)' },
+          { value: 'iceBlue', label: '빙하 청색 계열 (Glacier Blue)' },
         ],
       },
       {
-        key: 'shapeMode',
-        type: 'select',
-        label: '표현 형태 (Shape)',
-        default: '0',
-        options: [
-          { value: '0', label: '실크 커튼 파동 (Curtain)' },
-          { value: '1', label: '도트 입자 커튼 (Particle Grid)' },
-        ],
+        key: 'curtainCount',
+        type: 'range',
+        label: '오로라 겹 수 (Curtain Layers)',
+        min: 1,
+        max: 3,
+        step: 1,
+        default: 2,
       },
-      { key: 'size', type: 'range', label: '오로라 크기 (Size)', min: 0.8, max: 3.6, step: 0.1, default: 2.2 },
-      { key: 'intensity', type: 'range', label: '발광 강도 (Glow)', min: 0.5, max: 2.2, step: 0.1, default: 1.2 },
+      { key: 'size', type: 'range', label: '커튼 폭/스케일 (Scale)', min: 0.8, max: 3.0, step: 0.1, default: 1.8 },
+      { key: 'intensity', type: 'range', label: '발광 강도 (Glow)', min: 0.4, max: 2.0, step: 0.1, default: 1.0 },
       { key: 'bgOpacity', type: 'range', label: '배경 이미지 투명도', min: 0.0, max: 0.85, step: 0.05, default: 0.45 },
     ];
   }
@@ -76,7 +76,7 @@ export class AuroraCurtainRenderer extends BaseRenderer {
     this.stars = Array.from({ length: 140 }, () => ({
       x: Math.random(),
       y: Math.random() * 0.85,
-      r: 0.5 + Math.random() * 1.6,
+      r: 0.5 + Math.random() * 1.5,
       phase: Math.random() * Math.PI * 2,
     }));
 
@@ -109,7 +109,7 @@ export class AuroraCurtainRenderer extends BaseRenderer {
       uniform vec3 uColor3;
       uniform float uSize;
       uniform float uIntensity;
-      uniform float uShapeMode;
+      uniform float uCurtainCount;
       uniform vec2 uResolution;
 
       vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
@@ -138,58 +138,48 @@ export class AuroraCurtainRenderer extends BaseRenderer {
         return 130.0 * dot(m, g);
       }
 
-      float aurora(vec2 p, float seed, float offset, float localTime, float scaleMod, float diffMod) {
-        float t = localTime + seed * 2.0;
-        float baseScale = 3.0 / max(0.5, uSize);
-        float currentScale = max(0.5, baseScale - scaleMod);
-        vec2 q = p * currentScale;
-        q.y += offset;
+      // 부드럽고 웅장한 커튼형 오로라 (윤슬처럼 자잘한 고주파 제거)
+      float auroraCurtain(vec2 p, float seed, float yOff, float t, float scaleMod, float diffMod) {
+        float baseScale = 1.35 / max(0.5, uSize * 0.7);
+        vec2 q = p * max(0.45, baseScale - scaleMod * 0.35);
+        q.y -= yOff;
 
-        float n1 = snoise(q + vec2(t * 0.5, t * 0.2));
-        float n2 = snoise(q * 1.5 - vec2(t * 0.8, -t * 0.6) + n1);
-        float waveAmp = 0.4 + (scaleMod * 0.16);
-        float wave = sin(q.x * 2.0 + n2 * 2.5 + t) * waveAmp;
-        float dist = abs(q.y - wave);
-        float diffusion = 0.014 + diffMod;
-        float glow = diffusion / (dist + 0.006);
-        return glow * 0.62;
+        // X축은 넓고 부드럽게, Y축은 커튼 빛기둥이 위로 번지도록 비대칭 스케일
+        float n1 = snoise(vec2(q.x * 0.65 + t * 0.22 + seed, q.y * 0.25 + t * 0.08));
+        float n2 = snoise(vec2(q.x * 1.1 - t * 0.18 + n1 * 0.6, q.y * 0.4 + seed));
+
+        float waveAmp = 0.24 + scaleMod * 0.14;
+        float ridge = sin(q.x * 1.35 + n2 * 1.6 + t * 0.45) * waveAmp;
+        float dist = q.y - ridge;
+
+        // 커튼 아래 경계는 선명하고, 위쪽으로는 빛기둥이 길게 번져 올라감
+        float curtainMask = dist >= 0.0
+          ? exp(-dist * (3.2 - diffMod * 1.8))
+          : exp(dist * 11.0);
+
+        // 커튼 내부의 세로 빛줄기 결 (Aurora Rays)
+        float rays = 0.72 + 0.28 * snoise(vec2(q.x * 6.5 + n1 * 1.5, t * 0.3));
+        return curtainMask * rays;
       }
 
       void main() {
         vec2 st = vUv - 0.5;
         st.x *= uResolution.x / uResolution.y;
 
-        float mixFactor = uAudioHigh * 0.35;
-        vec3 c1 = mix(uColor1, uColor2, mixFactor);
-        vec3 c2 = mix(uColor2, uColor3, mixFactor);
-        vec3 c3 = mix(uColor3, uColor1, mixFactor);
+        float a1 = auroraCurtain(st, 1.2, 0.08, uTimeLow, uAudioLow * 0.7, uAudioHigh * 0.25);
+        float a2 = uCurtainCount >= 1.5 ? auroraCurtain(st, 4.7, -0.05, uTimeMid, uAudioLow * 0.4, uAudioHigh * 0.35) * 0.85 : 0.0;
+        float a3 = uCurtainCount >= 2.5 ? auroraCurtain(st, 8.3, 0.18, uTimeHigh, uAudioLow * 0.2, uAudioHigh * 0.45) * 0.72 : 0.0;
 
-        vec3 finalColor = vec3(0.0);
-        float alpha = 0.0;
+        // 높이에 따라 아래는 에메랄드, 위쪽은 블루/바이올렛으로 자연스럽게 그라데이션
+        float heightGrad = clamp((vUv.y - 0.25) * 1.4, 0.0, 1.0);
+        vec3 ribbonCol1 = mix(uColor1, uColor2, heightGrad);
+        vec3 ribbonCol2 = mix(uColor2, uColor3, heightGrad);
 
-        if (uShapeMode < 0.5) {
-          float a1 = aurora(st, 42.0, 0.22, uTimeLow, uAudioLow * 1.4, 0.0);
-          float a2 = aurora(st, 52.0, 0.0, uTimeMid, 0.0, 0.0);
-          float a3 = aurora(st, 62.0, -0.22, uTimeHigh, 0.0, uAudioHigh * 0.06);
-          finalColor = (c1 * a1 + c2 * a2 + c3 * a3) * uIntensity * (1.0 + uAudioHigh * 0.85);
-          alpha = clamp((a1 + a2 + a3) * 0.55 * uIntensity, 0.0, 1.0);
-        } else {
-          float cells = 68.0;
-          vec2 gridUv = fract(st * cells);
-          vec2 cellSt = floor(st * cells) / cells;
-          float a1 = aurora(cellSt, 42.0, 0.22, uTimeLow, uAudioLow * 1.4, 0.0);
-          float a2 = aurora(cellSt, 52.0, 0.0, uTimeMid, 0.0, 0.0);
-          float a3 = aurora(cellSt, 62.0, -0.22, uTimeHigh, 0.0, uAudioHigh * 0.06);
-          float sumA = a1 + a2 + a3;
-          float radius = clamp(sumA * 0.16 + uAudioHigh * 0.1, 0.0, 0.45);
-          float d = length(gridUv - vec2(0.5));
-          float mask = smoothstep(radius, radius * 0.35, d);
-          finalColor = (c1 * a1 + c2 * a2 + c3 * a3) * uIntensity * mask * 1.4;
-          alpha = clamp(sumA * 0.5 * mask * uIntensity, 0.0, 1.0);
-        }
+        vec3 finalColor = (ribbonCol1 * a1 + ribbonCol2 * a2 + mix(uColor1, uColor3, 0.5) * a3);
+        finalColor *= uIntensity * (0.88 + uAudioHigh * 0.45 + uAudioLow * 0.25);
 
-        // 상하단 부드러운 페이드
-        float vFade = smoothstep(0.0, 0.22, vUv.y) * smoothstep(1.0, 0.85, vUv.y);
+        float alpha = clamp((a1 + a2 * 0.8 + a3 * 0.6) * 0.78 * uIntensity, 0.0, 1.0);
+        float vFade = smoothstep(0.08, 0.32, vUv.y) * smoothstep(1.0, 0.78, vUv.y);
         gl_FragColor = vec4(clamp(finalColor * vFade, 0.0, 1.0), alpha * vFade);
       }
     `;
@@ -214,7 +204,7 @@ export class AuroraCurtainRenderer extends BaseRenderer {
     this.uniforms = {};
     [
       'uTimeLow', 'uTimeMid', 'uTimeHigh', 'uAudioLow', 'uAudioHigh',
-      'uColor1', 'uColor2', 'uColor3', 'uSize', 'uIntensity', 'uShapeMode', 'uResolution',
+      'uColor1', 'uColor2', 'uColor3', 'uSize', 'uIntensity', 'uCurtainCount', 'uResolution',
     ].forEach((n) => {
       this.uniforms[n] = gl.getUniformLocation(this.program, n);
     });
@@ -246,18 +236,18 @@ export class AuroraCurtainRenderer extends BaseRenderer {
     const mid = audio?.mid || 0;
     const high = audio?.high || 0;
 
-    this.smoothLow += (low - this.smoothLow) * 0.16;
-    this.smoothMid += (mid - this.smoothMid) * 0.16;
-    this.smoothHigh += (high - this.smoothHigh) * 0.18;
+    this.smoothLow += (low - this.smoothLow) * 0.14;
+    this.smoothMid += (mid - this.smoothMid) * 0.14;
+    this.smoothHigh += (high - this.smoothHigh) * 0.16;
 
-    this.timeLow += dt * 0.35;
-    this.timeMid += dt * (0.45 + this.smoothMid * 2.1);
-    this.timeHigh += dt * 0.4;
+    this.timeLow += dt * 0.28;
+    this.timeMid += dt * (0.34 + this.smoothMid * 1.4);
+    this.timeHigh += dt * 0.32;
 
     // 1. 밤하늘 배경 + 시퀀스 이미지
     const sky = ctx.createLinearGradient(0, 0, 0, height);
-    sky.addColorStop(0, '#02040c');
-    sky.addColorStop(1, '#091124');
+    sky.addColorStop(0, '#020510');
+    sky.addColorStop(1, '#071326');
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, width, height);
 
@@ -283,7 +273,7 @@ export class AuroraCurtainRenderer extends BaseRenderer {
     // 3. 오프스크린 WebGL 오로라 커튼 합성
     if (this.gl && this.program) {
       const gl = this.gl;
-      const theme = AURORA_THEMES[params.palette] || AURORA_THEMES.neonCosmic;
+      const theme = AURORA_THEMES[params.palette] || AURORA_THEMES.arcticGreen;
 
       gl.viewport(0, 0, this.glCanvas.width, this.glCanvas.height);
       gl.clearColor(0, 0, 0, 0);
@@ -299,9 +289,9 @@ export class AuroraCurtainRenderer extends BaseRenderer {
       gl.uniform3fv(u.uColor1, theme.c1);
       gl.uniform3fv(u.uColor2, theme.c2);
       gl.uniform3fv(u.uColor3, theme.c3);
-      gl.uniform1f(u.uSize, params.size ?? 2.2);
-      gl.uniform1f(u.uIntensity, params.intensity ?? 1.2);
-      gl.uniform1f(u.uShapeMode, Number(params.shapeMode ?? 0));
+      gl.uniform1f(u.uSize, params.size ?? 1.8);
+      gl.uniform1f(u.uIntensity, params.intensity ?? 1.0);
+      gl.uniform1f(u.uCurtainCount, params.curtainCount ?? 2);
       gl.uniform2f(u.uResolution, this.glCanvas.width, this.glCanvas.height);
 
       gl.drawArrays(gl.TRIANGLES, 0, 6);

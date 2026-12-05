@@ -1,10 +1,17 @@
 /**
  * src/renderer/matrix-pad.js
- * [32ch Neon Pad Matrix — 다양한 도형 32채널 런치패드]
- * - 기존 021_matrix_press.js를 고도화하여 사각형·원형·육각형·다이아몬드·캡슐·혼합 모양 지원
- * - 4행(초저음/드럼/보컬/고음) 8열 = 32채널 패드가 오디오 에너지에 반응해 점등·확장·네온 발광
+ * [32ch Neon Pad Matrix — 동일 무늬 통일 + 모양 전환 제어형 32채널 런치패드]
+ * - 요청사항 반영: 한 번 출력될 때는 32개 패드 전체가 동일한 모양(통일 무늬)으로 출력되며,
+ *   사용자가 고정 모양을 선택하거나(사각/원/육각/다이아/캡슐), 허용된 모양 조합 내에서
+ *   비트/박자마다 다 같이 전환되도록 제어 가능
  */
 import { BaseRenderer } from './base-renderer.js';
+
+const SHAPE_SETS = {
+  'auto-all': ['roundRect', 'circle', 'hexagon', 'diamond', 'pill'],
+  'auto-geo': ['roundRect', 'circle', 'hexagon'],
+  'auto-sharp': ['hexagon', 'diamond', 'pill'],
+};
 
 export class MatrixPadRenderer extends BaseRenderer {
   static meta = {
@@ -18,15 +25,17 @@ export class MatrixPadRenderer extends BaseRenderer {
       {
         key: 'padShape',
         type: 'select',
-        label: '패드 모양 (Pad Shape)',
-        default: 'mixed',
+        label: '패드 모양 제어 (Shape Mode)',
+        default: 'auto-all',
         options: [
-          { value: 'mixed', label: '다양한 혼합 모양 (Mixed)' },
-          { value: 'roundRect', label: '라운드 사각형 (Launchpad)' },
-          { value: 'circle', label: '네온 원형 (Circle)' },
-          { value: 'hexagon', label: '육각형 벌집 (Hexagon)' },
-          { value: 'diamond', label: '다이아몬드 (Diamond)' },
-          { value: 'pill', label: '캡슐형 (Capsule Pill)' },
+          { value: 'auto-all', label: '비트 전환: 전체 모양 순환 (동일 통일)' },
+          { value: 'auto-geo', label: '비트 전환: 사각·원·육각만 (동일 통일)' },
+          { value: 'auto-sharp', label: '비트 전환: 육각·다이아·캡슐만 (동일 통일)' },
+          { value: 'roundRect', label: '고정: 라운드 사각형 (Launchpad)' },
+          { value: 'circle', label: '고정: 네온 원형 (Circle)' },
+          { value: 'hexagon', label: '고정: 육각형 벌집 (Hexagon)' },
+          { value: 'diamond', label: '고정: 다이아몬드 (Diamond)' },
+          { value: 'pill', label: '고정: 캡슐형 (Capsule Pill)' },
         ],
       },
       {
@@ -40,6 +49,7 @@ export class MatrixPadRenderer extends BaseRenderer {
           { value: 'gold', label: '골드 앰버 (Studio Gold)' },
         ],
       },
+      { key: 'switchBeats', type: 'range', label: '모양 전환 간격 (비트 수)', min: 1, max: 16, step: 1, default: 4 },
       { key: 'padGap', type: 'range', label: '패드 간격 (Gap)', min: 6, max: 32, step: 2, default: 16 },
       { key: 'glowPower', type: 'range', label: '네온 발광 강도', min: 0.4, max: 2.0, step: 0.1, default: 1.2 },
       { key: 'bgOpacity', type: 'range', label: '배경 이미지 투명도', min: 0.0, max: 0.8, step: 0.05, default: 0.25 },
@@ -49,10 +59,9 @@ export class MatrixPadRenderer extends BaseRenderer {
   init() {
     this.timeAcc = 0;
     this.padLevels = new Float32Array(32);
-    this.mixedShapes = Array.from({ length: 32 }, (_, idx) => {
-      const pool = ['roundRect', 'circle', 'hexagon', 'diamond', 'pill'];
-      return pool[(idx * 7 + Math.floor(idx / 8) * 3) % pool.length];
-    });
+    this.beatCounter = 0;
+    this.activeShapeIndex = 0;
+    this.lastBeatCooldown = 0;
   }
 
   _drawShapePath(ctx, shape, cx, cy, w, h) {
@@ -100,10 +109,29 @@ export class MatrixPadRenderer extends BaseRenderer {
 
   render(ctx, { width, height, dt, audio, sequence, params }) {
     this.timeAcc += dt;
+    this.lastBeatCooldown = Math.max(0, this.lastBeatCooldown - dt);
+
     const bass = audio?.bass || 0;
     const mid = audio?.mid || 0;
     const high = audio?.high || 0;
+    const isBeat = audio?.isBeat || false;
     const freqData = audio?.frequencyData;
+
+    // 비트 전환 모드일 때 지정된 비트 수마다 32개 패드 전체 모양을 동일하게 변경
+    const shapeMode = params.padShape || 'auto-all';
+    let currentUnifiedShape = shapeMode;
+    if (SHAPE_SETS[shapeMode]) {
+      const pool = SHAPE_SETS[shapeMode];
+      if (isBeat && this.lastBeatCooldown <= 0) {
+        this.beatCounter++;
+        this.lastBeatCooldown = 0.22;
+        if (this.beatCounter >= (params.switchBeats ?? 4)) {
+          this.beatCounter = 0;
+          this.activeShapeIndex = (this.activeShapeIndex + 1) % pool.length;
+        }
+      }
+      currentUnifiedShape = pool[this.activeShapeIndex % pool.length];
+    }
 
     // 1. 배경
     ctx.fillStyle = '#03060f';
@@ -127,7 +155,6 @@ export class MatrixPadRenderer extends BaseRenderer {
     const padW = (gridW - gap * (cols - 1)) / cols;
     const padH = (gridH - gap * (rows - 1)) / rows;
 
-    const shapeMode = params.padShape || 'mixed';
     const colorMode = params.colorMode || 'rainbow';
     const glowPower = params.glowPower ?? 1.2;
 
@@ -137,7 +164,6 @@ export class MatrixPadRenderer extends BaseRenderer {
         const cx = marginX + c * (padW + gap) + padW * 0.5;
         const cy = marginY + r * (padH + gap) + padH * 0.5;
 
-        // 32채널 스펙트럼 + 4대역 가중치 혼합
         let bandEnergy = 0;
         if (freqData && freqData.length > 0) {
           const binIdx = Math.min(freqData.length - 1, Math.floor((idx / 32) * (freqData.length * 0.65)));
@@ -147,7 +173,6 @@ export class MatrixPadRenderer extends BaseRenderer {
         const macro = rowGroup === 3 ? bass : rowGroup === 2 ? (bass * 0.6 + mid * 0.5) : rowGroup === 1 ? mid : high;
         const target = Math.min(1, bandEnergy * 0.75 + macro * 0.85);
 
-        // 부드러운 어택/릴리즈 감쇠
         this.padLevels[idx] += (target - this.padLevels[idx]) * (target > this.padLevels[idx] ? 0.45 : 0.14);
         const level = this.padLevels[idx];
 
@@ -155,7 +180,6 @@ export class MatrixPadRenderer extends BaseRenderer {
         if (colorMode === 'cyber') hue = idx % 2 === 0 ? 195 + level * 20 : 318 - level * 15;
         else if (colorMode === 'gold') hue = 32 + (idx % 5) * 6;
 
-        const shape = shapeMode === 'mixed' ? this.mixedShapes[idx % 32] : shapeMode;
         const scale = 0.92 + level * 0.12;
 
         ctx.save();
@@ -164,17 +188,16 @@ export class MatrixPadRenderer extends BaseRenderer {
           ctx.shadowBlur = level * 26 * glowPower;
         }
 
-        // 외곽 글로우 테두리
-        this._drawShapePath(ctx, shape, cx, cy, padW * scale, padH * scale);
+        // 32개 패드 모두 동일한 통일 무늬(currentUnifiedShape)로 렌더링
+        this._drawShapePath(ctx, currentUnifiedShape, cx, cy, padW * scale, padH * scale);
         ctx.fillStyle = `hsla(${hue}, 95%, ${18 + level * 42}%, ${0.14 + level * 0.72})`;
         ctx.fill();
         ctx.lineWidth = 1.5 + level * 3.2;
         ctx.strokeStyle = `hsla(${hue}, 100%, ${42 + level * 46}%, ${0.45 + level * 0.55})`;
         ctx.stroke();
 
-        // 내부 코어 하이라이트
         if (level > 0.25) {
-          this._drawShapePath(ctx, shape, cx, cy, padW * scale * 0.52, padH * scale * 0.52);
+          this._drawShapePath(ctx, currentUnifiedShape, cx, cy, padW * scale * 0.52, padH * scale * 0.52);
           ctx.fillStyle = `hsla(${hue}, 100%, 82%, ${(level - 0.2) * 0.55})`;
           ctx.fill();
         }
