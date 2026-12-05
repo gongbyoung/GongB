@@ -84,7 +84,7 @@ export class CosmicNebulaRenderer extends BaseRenderer {
   render(ctx, { width, height, dt, now, audio, sequence, params }) {
     const bass = audio?.bass || 0;
     const mid = audio?.mid || 0;
-    const high = audio?.high || 0;
+    const high = audio?.treble ?? audio?.high ?? 0;
 
     // 빠른 반응 + 부드러운 복귀 (음악에 정확히 맞물리는 정밀 스무딩)
     this.smoothBass += (bass - this.smoothBass) * 0.32;

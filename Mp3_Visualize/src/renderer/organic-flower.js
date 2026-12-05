@@ -6,6 +6,7 @@
  *   꽃잎 너비, 꽃봉오리 개화도(0.15~1.0), 꽃술 형태 5종(방사형 수술/피보나치 씨앗/연밥 왕관/밀집 점묘/없음) 모두 조절 가능
  */
 import { BaseRenderer } from './base-renderer.js';
+import { CosmicNebulaRenderer } from './cosmic-nebula.js';
 
 const FLOWER_PRESETS = {
   rose: { layers: 5, count: 8, tip: 'round', widthRatio: 1.15, stamen: 'denseDots' },
@@ -71,6 +72,18 @@ export class OrganicFlowerRenderer extends BaseRenderer {
       },
       { key: 'petalColor', type: 'color', label: '꽃잎 외곽 색상', default: '#f472b6' },
       { key: 'coreColor', type: 'color', label: '꽃잎 속/꽃술 색상', default: '#fde047' },
+      {
+        key: 'nebulaBg',
+        type: 'select',
+        label: '배경 우주 성운 (Cosmic Nebula)',
+        default: 'deepBlue',
+        options: [
+          { value: 'deepBlue', label: '심우주 시안/블루 성운' },
+          { value: 'violetDream', label: '바이올렛 성운' },
+          { value: 'goldenMist', label: '황금빛 은하 성운' },
+          { value: 'off', label: '배경 성운 끄기 (단색)' },
+        ],
+      },
       { key: 'bgOpacity', type: 'range', label: '배경 이미지 투명도', min: 0.0, max: 0.85, step: 0.05, default: 0.3 },
     ];
   }
@@ -80,6 +93,8 @@ export class OrganicFlowerRenderer extends BaseRenderer {
     this.smoothBass = 0;
     this.smoothMid = 0;
     this.smoothHigh = 0;
+    this.nebulaBgRenderer = new CosmicNebulaRenderer();
+    this.nebulaBgRenderer.init();
   }
 
   _drawSinglePetal(ctx, len, w, tipStyle, innerRgb, outerRgb, sway, alpha) {
@@ -231,25 +246,45 @@ export class OrganicFlowerRenderer extends BaseRenderer {
   render(ctx, { width, height, dt, now, audio, sequence, params }) {
     const bass = audio?.bass || 0;
     const mid = audio?.mid || 0;
-    const high = audio?.high || 0;
+    const high = audio?.treble ?? audio?.high ?? 0;
 
     this.smoothBass += (bass - this.smoothBass) * 0.22;
     this.smoothMid += (mid - this.smoothMid) * 0.22;
     this.smoothHigh += (high - this.smoothHigh) * 0.25;
     this.timeAcc += dt * (0.5 + this.smoothMid * 0.6);
 
-    // 1. 배경
-    const bg = ctx.createRadialGradient(width * 0.5, height * 0.5, 10, width * 0.5, height * 0.5, Math.max(width, height) * 0.7);
-    bg.addColorStop(0, '#0f1022');
-    bg.addColorStop(1, '#04050a');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, width, height);
+    // 1. 배경: Cosmic Nebula 성운 (또는 단색)
+    const nebulaMode = params.nebulaBg || 'deepBlue';
+    if (nebulaMode !== 'off' && this.nebulaBgRenderer) {
+      this.nebulaBgRenderer.render(ctx, {
+        width,
+        height,
+        dt,
+        now,
+        audio,
+        sequence,
+        params: {
+          palette: nebulaMode,
+          particleCount: 900,
+          tiltRatio: 0.48,
+          rotSpeed: 0.07,
+          syncStrength: 0.9,
+          bgOpacity: params.bgOpacity ?? 0.3,
+        },
+      });
+    } else {
+      const bg = ctx.createRadialGradient(width * 0.5, height * 0.5, 10, width * 0.5, height * 0.5, Math.max(width, height) * 0.7);
+      bg.addColorStop(0, '#0f1022');
+      bg.addColorStop(1, '#04050a');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, width, height);
 
-    if (sequence?.image && (params.bgOpacity ?? 0.3) > 0.01) {
-      ctx.save();
-      ctx.globalAlpha = params.bgOpacity ?? 0.3;
-      this.drawImageFitted(ctx, sequence.image, width, height, 'cover', 1.02 + this.smoothBass * 0.02);
-      ctx.restore();
+      if (sequence?.image && (params.bgOpacity ?? 0.3) > 0.01) {
+        ctx.save();
+        ctx.globalAlpha = params.bgOpacity ?? 0.3;
+        this.drawImageFitted(ctx, sequence.image, width, height, 'cover', 1.02 + this.smoothBass * 0.02);
+        ctx.restore();
+      }
     }
 
     // 2. 프리셋 vs 커스텀 파라미터 해석

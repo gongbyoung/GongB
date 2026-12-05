@@ -228,7 +228,7 @@ export class FireworksRenderer extends BaseRenderer {
   render(ctx, { width, height, dt, audio, sequence, storeState, params }) {
     this._ensureSize(width, height);
     const audioTime = audio?.currentTime ?? 0;
-    const isPlaying = !(audio?.paused ?? true);
+    const isPlaying = Boolean(storeState?.isPlaying);
 
     // 되감기/탐색 시 예약 초기화
     if (audioTime + 0.25 < this.lastAudioTime) {
@@ -268,14 +268,14 @@ export class FireworksRenderer extends BaseRenderer {
             launchTime: audioTime,
             explodeTime: b.time,
             duration: remaining,
-            hue: (b.lane * 75 + b.time * 40) % 360,
+            hue: ((b.lane || 0) * 45 + b.time * 40) % 360,
             shape: this._pickShape(shapeMode),
-            strength: b.strength || 0.8,
+            strength: b.energy || 0.85,
           });
         }
       }
-    } else if (isPlaying && audio?.isBeat && (audioTime - this.lastScheduledTime) >= minInterval) {
-      // beatEvents 없을 때 실시간 비트 폴백
+    } else if (isPlaying && (audio?.bass > 0.55 || audio?.volume > 0.45) && (audioTime - this.lastScheduledTime) >= minInterval) {
+      // beatEvents 분석 전일 때 실시간 베이스/볼륨 폴백
       this.lastScheduledTime = audioTime;
       this._explode(
         width * (0.2 + Math.random() * 0.6),
@@ -283,7 +283,7 @@ export class FireworksRenderer extends BaseRenderer {
         this._pickShape(shapeMode),
         (audioTime * 90) % 360,
         burstScale,
-        audio.bass || 0.8
+        audio.bass || 0.85
       );
     }
 
