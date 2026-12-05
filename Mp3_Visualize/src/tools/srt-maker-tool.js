@@ -25,8 +25,10 @@ class SrtMakerTool {
     this.markersLayer = document.getElementById('srtMarkersLayer');
     this.timelineTrack = document.getElementById('timelineTrack');
 
-    document.getElementById('btnOpenSrtMaker')?.addEventListener('click', () => this.toggle());
-    document.getElementById('btnSrtClose')?.addEventListener('click', () => this.close());
+    document.getElementById('btnSrtClose')?.addEventListener('click', () => {
+      this.close();
+      eventBus.emit('srtMaker:requestExit');
+    });
     document.getElementById('btnSrtSyncMark')?.addEventListener('click', () => this.markSync());
     document.getElementById('btnSrtUndo')?.addEventListener('click', () => this.undoSync());
     document.getElementById('btnSrtReset')?.addEventListener('click', () => this.reset());

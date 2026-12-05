@@ -1,9 +1,8 @@
 /**
  * src/renderer/spectrum.js
- * [모드 3] Cinematic Spectrum (뮤직비디오 프로덕션급)
- * - 촌스러운 클립아트와 두꺼운 막대기 제거
- * - 베이스 타격 연동 시네마틱 줌/셰이크 + 깊이감 있는 보케(Bokeh) 파티클
- * - 128채널 초슬림 글로우 스펙트럼 + 다층 베지어 웨이브폼 리본 (lighter 블렌딩)
+ * [모드 4] Cinematic Spectrum (프로덕션 업그레이드)
+ * - 중앙 대칭 듀얼 미러 오디오 웨이브 + 다층 글로우 리본 + 빛의 아크(Light Arc)
+ * - 베이스 타격 시 카메라 펄스 & 코어 에너지 플레어
  */
 import { BaseRenderer } from './base-renderer.js';
 import { hexToRgbString } from '../core/utils.js';
@@ -17,10 +16,10 @@ export class SpectrumRenderer extends BaseRenderer {
 
   static getControlsSchema() {
     return [
-      { key: 'accentColor', type: 'color', label: '빛/스펙트럼 색상', default: '#38bdf8' },
+      { key: 'accentColor', type: 'color', label: '메인 네온 색상', default: '#38bdf8' },
       { key: 'secondaryColor', type: 'color', label: '보조 오라 색상', default: '#f472b6' },
-      { key: 'waveHeight', type: 'range', label: '파형 반응 강도', min: 0.3, max: 2.5, step: 0.1, default: 1.3 },
-      { key: 'bokehCount', type: 'range', label: '빛 입자(Bokeh) 수', min: 10, max: 120, step: 5, default: 55 },
+      { key: 'waveHeight', type: 'range', label: '파형 반응 강도', min: 0.4, max: 3.0, step: 0.1, default: 1.5 },
+      { key: 'bokehCount', type: 'range', label: '빛 입자(Bokeh) 수', min: 10, max: 120, step: 5, default: 60 },
       { key: 'cameraShake', type: 'range', label: '비트 카메라 펄스', min: 0, max: 2.0, step: 0.1, default: 1.0 },
     ];
   }
@@ -35,57 +34,59 @@ export class SpectrumRenderer extends BaseRenderer {
     return {
       nx: Math.random(),
       ny: randomY ? Math.random() : 1.08,
-      depth: 0.2 + Math.random() * 0.8, // 원근 깊이
-      vx: (Math.random() - 0.5) * 0.0004,
-      vy: -(0.0005 + Math.random() * 0.0014),
-      size: 4 + Math.random() * 26,
+      depth: 0.2 + Math.random() * 0.8,
+      vx: (Math.random() - 0.5) * 0.0005,
+      vy: -(0.0006 + Math.random() * 0.0016),
+      size: 4 + Math.random() * 24,
       phase: Math.random() * Math.PI * 2,
-      useSecondary: Math.random() > 0.55,
+      useSecondary: Math.random() > 0.5,
     };
   }
 
   render(ctx, { width, height, audio, sequence, storeState, params, now }) {
     const primaryRgb = hexToRgbString(params.accentColor || '#38bdf8');
     const secondaryRgb = hexToRgbString(params.secondaryColor || '#f472b6');
-    const waveForce = params.waveHeight ?? 1.3;
+    const waveForce = params.waveHeight ?? 1.5;
     const shakeForce = params.cameraShake ?? 1.0;
 
-    // 부드러운 엔벨로프 팔로잉 (튀는 현상 방지)
-    this.smoothBass += (audio.bass - this.smoothBass) * 0.22;
-    this.smoothMid += (audio.mid - this.smoothMid) * 0.18;
+    this.smoothBass += (audio.bass - this.smoothBass) * 0.25;
+    this.smoothMid += (audio.mid - this.smoothMid) * 0.2;
 
     ctx.fillStyle = storeState.bgColor || '#05070c';
     ctx.fillRect(0, 0, width, height);
 
-    // 1) 배경 이미지 + 비트 연동 시네마틱 줌 & 미세 셰이크
+    // 1) 배경 이미지 + 비트 연동 줌 & 미세 셰이크
     if (sequence && sequence.img) {
-      const pulseScale = 1.02 + this.smoothBass * 0.045 * shakeForce;
-      const shakeX = (Math.random() - 0.5) * this.smoothBass * 10 * shakeForce;
-      const shakeY = (Math.random() - 0.5) * this.smoothBass * 10 * shakeForce;
+      const pulseScale = 1.03 + this.smoothBass * 0.055 * shakeForce;
+      const shakeX = (Math.random() - 0.5) * this.smoothBass * 12 * shakeForce;
+      const shakeY = (Math.random() - 0.5) * this.smoothBass * 12 * shakeForce;
 
       ctx.save();
       ctx.translate(shakeX, shakeY);
-      ctx.globalAlpha = 0.78;
+      ctx.globalAlpha = 0.72;
       this.drawImageFitted(ctx, sequence.img, width, height, 'cover', pulseScale);
       ctx.restore();
     }
 
-    // 2) 시네마틱 비네팅 & 분위기 그라데이션
-    const vig = ctx.createRadialGradient(width / 2, height / 2, width * 0.18, width / 2, height / 2, width * 0.72);
-    vig.addColorStop(0, 'rgba(0, 0, 0, 0.05)');
-    vig.addColorStop(1, 'rgba(2, 4, 10, 0.85)');
+    // 2) 시네마틱 비네팅 & 코어 오라
+    const vig = ctx.createRadialGradient(width / 2, height / 2, width * 0.14, width / 2, height / 2, width * 0.72);
+    vig.addColorStop(0, `rgba(${primaryRgb}, ${0.06 + this.smoothBass * 0.16})`);
+    vig.addColorStop(1, 'rgba(2, 4, 10, 0.88)');
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, width, height);
 
-    // 3) 아웃포커싱 보케(Bokeh) & 빛 입자 (Additive Blending)
-    const activeCount = Math.min(this.particles.length, params.bokehCount || 55);
+    const raw = audio.raw;
+    const gain = storeState.audioGain || 1.5;
+
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
 
+    // 3) 보케 빛 입자
+    const activeCount = Math.min(this.particles.length, params.bokehCount || 60);
     for (let i = 0; i < activeCount; i++) {
       const p = this.particles[i];
-      const speedBoost = 1 + this.smoothBass * 3.5 * p.depth;
-      p.nx += p.vx + Math.sin(now * 0.8 + p.phase) * 0.0003;
+      const speedBoost = 1 + this.smoothBass * 3.8 * p.depth;
+      p.nx += p.vx + Math.sin(now * 0.9 + p.phase) * 0.0004;
       p.ny += p.vy * speedBoost;
 
       if (p.ny < -0.08 || p.nx < -0.05 || p.nx > 1.05) {
@@ -94,12 +95,12 @@ export class SpectrumRenderer extends BaseRenderer {
 
       const px = p.nx * width;
       const py = p.ny * height;
-      const r = p.size * p.depth * (1 + this.smoothMid * 0.6);
+      const r = p.size * p.depth * (1 + this.smoothMid * 0.7);
       const rgb = p.useSecondary ? secondaryRgb : primaryRgb;
-      const alpha = (0.12 + audio.treble * 0.25) * p.depth;
+      const alpha = (0.12 + audio.treble * 0.28) * p.depth;
 
       const grad = ctx.createRadialGradient(px, py, 0, px, py, r);
-      grad.addColorStop(0, `rgba(255, 255, 255, ${Math.min(0.6, alpha * 1.6)})`);
+      grad.addColorStop(0, `rgba(255, 255, 255, ${Math.min(0.65, alpha * 1.7)})`);
       grad.addColorStop(0.35, `rgba(${rgb}, ${alpha})`);
       grad.addColorStop(1, `rgba(${rgb}, 0)`);
 
@@ -109,62 +110,69 @@ export class SpectrumRenderer extends BaseRenderer {
       ctx.fill();
     }
 
-    // 4) 다층 글로우 베지어 웨이브폼 리본 (하단)
-    const raw = audio.raw;
-    if (raw && raw.length > 0) {
-      const baseLineY = height * 0.88;
-      this._drawGlowRibbon(ctx, raw, width, baseLineY, 80, waveForce, primaryRgb, 0.75, 2.5, 18);
-      this._drawGlowRibbon(ctx, raw, width, baseLineY, 45, waveForce * 0.7, secondaryRgb, 0.45, 1.5, 10);
+    // 4) 중앙 듀얼 미러 오디오 스펙트럼 & 글로우 웨이브폼
+    const centerY = height * 0.56;
+    const barCount = 100;
+    const marginX = width * 0.06;
+    const usableW = width - marginX * 2;
+    const halfCount = barCount / 2;
+    const stepX = usableW / barCount;
 
-      // 5) 초슬림 96채널 하모닉 미러 스펙트럼 라인
-      const barCount = 96;
-      const marginX = width * 0.08;
-      const usableW = width - marginX * 2;
-      const stepX = usableW / barCount;
-
-      ctx.lineCap = 'round';
-      for (let i = 0; i < barCount; i++) {
-        // 로그 스케일에 가깝게 저~고역 고르게 샘플링
-        const binIdx = Math.min(raw.length - 1, Math.floor(Math.pow(i / barCount, 1.45) * 320));
-        const amp = (raw[binIdx] / 255) * (storeState.audioGain || 1.2);
-        const h = Math.max(2, amp * height * 0.14 * waveForce);
-        const x = marginX + i * stepX;
-
-        ctx.strokeStyle = `rgba(${primaryRgb}, ${Math.min(0.85, 0.2 + amp * 0.75)})`;
-        ctx.lineWidth = Math.max(1.5, stepX * 0.28);
-        ctx.beginPath();
-        ctx.moveTo(x, baseLineY - h);
-        ctx.lineTo(x, baseLineY + h * 0.28);
-        ctx.stroke();
+    // 정지 상태에서도 감성적인 호흡 파형이 보이도록 idle wave 추가
+    const getAmpAt = (symIdx) => {
+      if (raw && raw.length > 0 && storeState.isPlaying) {
+        const bin = Math.min(raw.length - 1, Math.floor(Math.pow(symIdx / halfCount, 1.35) * 260));
+        return (raw[bin] / 255) * gain;
       }
+      return 0.06 + Math.sin(now * 2.2 + symIdx * 0.22) * 0.035;
+    };
+
+    // 다층 글로우 리본 2줄 (위/아래 미러 아크)
+    this._drawMirrorRibbon(ctx, halfCount, marginX, usableW, centerY, -1, waveForce, primaryRgb, getAmpAt, 0.85, 3, 22);
+    this._drawMirrorRibbon(ctx, halfCount, marginX, usableW, centerY, 1, waveForce * 0.85, secondaryRgb, getAmpAt, 0.7, 2.5, 18);
+
+    // 초슬림 100채널 대칭 수직 글로우 바
+    ctx.lineCap = 'round';
+    for (let i = 0; i < barCount; i++) {
+      const symIdx = i < halfCount ? halfCount - 1 - i : i - halfCount;
+      const amp = getAmpAt(symIdx);
+      const h = Math.max(4, amp * height * 0.22 * waveForce);
+      const x = marginX + i * stepX + stepX / 2;
+
+      const grad = ctx.createLinearGradient(x, centerY - h, x, centerY + h * 0.75);
+      grad.addColorStop(0, `rgba(${primaryRgb}, 0.9)`);
+      grad.addColorStop(0.5, `rgba(255, 255, 255, ${0.4 + amp * 0.5})`);
+      grad.addColorStop(1, `rgba(${secondaryRgb}, 0.85)`);
+
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = Math.max(2, stepX * 0.32);
+      ctx.beginPath();
+      ctx.moveTo(x, centerY - h);
+      ctx.lineTo(x, centerY + h * 0.75);
+      ctx.stroke();
     }
 
     ctx.restore();
   }
 
-  _drawGlowRibbon(ctx, raw, width, baseY, ampScale, force, rgb, alpha, lineWidth, blur) {
-    const pts = 64;
-    const stepX = width / (pts - 1);
+  _drawMirrorRibbon(ctx, halfCount, marginX, usableW, centerY, dir, force, rgb, getAmpAt, alpha, lineWidth, blur) {
+    const totalPts = halfCount * 2;
+    const stepX = usableW / (totalPts - 1);
 
     ctx.save();
     ctx.strokeStyle = `rgba(${rgb}, ${alpha})`;
     ctx.lineWidth = lineWidth;
     ctx.shadowBlur = blur;
-    ctx.shadowColor = `rgba(${rgb}, 0.9)`;
+    ctx.shadowColor = `rgba(${rgb}, 1)`;
     ctx.beginPath();
 
-    for (let i = 0; i < pts; i++) {
-      const bin = Math.min(raw.length - 1, i * 4);
-      const val = (raw[bin] / 255) * ampScale * force;
-      const x = i * stepX;
-      const y = baseY - val * (i % 2 === 0 ? 1 : -0.45);
-      if (i === 0) {
-        ctx.moveTo(x, y);
-      } else {
-        const prevX = (i - 1) * stepX;
-        const midX = (prevX + x) / 2;
-        ctx.quadraticCurveTo(prevX, y, midX, y);
-      }
+    for (let i = 0; i < totalPts; i++) {
+      const symIdx = i < halfCount ? halfCount - 1 - i : i - halfCount;
+      const amp = getAmpAt(symIdx);
+      const x = marginX + i * stepX;
+      const y = centerY + dir * (amp * 190 * force);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
     }
     ctx.stroke();
     ctx.restore();

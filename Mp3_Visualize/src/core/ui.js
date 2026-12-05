@@ -7,6 +7,7 @@ import { eventBus } from './event-bus.js';
 import { audioEngine } from './audio.js';
 import { stageManager } from './stage.js';
 import { getBaseRenderers, getOverlayRenderers, getRendererById } from '../renderer/registry.js';
+import { srtMakerTool } from '../tools/srt-maker-tool.js';
 import { formatPlayTime } from './utils.js';
 
 export function initUI() {
@@ -19,6 +20,12 @@ export function initUI() {
   eventBus.on('mode:baseChanged', (state) => {
     renderModeControls(state.activeBaseMode);
   });
+
+  // SRT 작업실에서 닫기 누르면 이전 비주얼 모드로 복귀
+  eventBus.on('srtMaker:requestExit', () => {
+    const firstBtn = document.querySelector('#baseModeList .sketch-btn');
+    firstBtn?.click();
+  });
 }
 
 function renderModeButtons() {
@@ -27,8 +34,12 @@ function renderModeButtons() {
   listEl.innerHTML = '';
 
   const activeId = store.getState().activeBaseMode;
-  getBaseRenderers().forEach((Cls) => {
-    const { id, name } = Cls.meta;
+  const modes = [
+    ...getBaseRenderers().map((Cls) => ({ id: Cls.meta.id, name: Cls.meta.name })),
+    { id: 'srt-maker', name: 'SRT Sync Maker' },
+  ];
+
+  modes.forEach(({ id, name }) => {
     const li = document.createElement('li');
     li.className = `sketch-btn ${id === activeId ? 'active' : ''}`;
     li.textContent = name;
@@ -36,7 +47,14 @@ function renderModeButtons() {
     li.addEventListener('click', () => {
       listEl.querySelectorAll('.sketch-btn').forEach((el) => el.classList.remove('active'));
       li.classList.add('active');
-      stageManager.switchBaseMode(id);
+
+      if (id === 'srt-maker') {
+        srtMakerTool.open();
+        store.setState({ activeBaseMode: 'srt-maker' }, 'mode:baseChanged');
+      } else {
+        srtMakerTool.close();
+        stageManager.switchBaseMode(id);
+      }
     });
     listEl.appendChild(li);
   });
