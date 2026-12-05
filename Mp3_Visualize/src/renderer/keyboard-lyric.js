@@ -252,9 +252,9 @@ export class KeyboardLyricRenderer extends BaseRenderer {
       ctx.fillRect(0, 0, width, height);
     }
 
-    // 2. SRT 가사 타이핑 상태 계산
+    // 2. SRT 가사 타이핑 상태 계산 (반드시 audio.currentTime 기준!)
+    const audioTime = audio?.currentTime ?? 0;
     let typedText = '';
-    let activeKeyId = null;
 
     if (subtitle && subtitle.text) {
       const subId = `${subtitle.start}_${subtitle.text}`;
@@ -267,7 +267,8 @@ export class KeyboardLyricRenderer extends BaseRenderer {
 
       const dur = Math.max(0.25, subtitle.end - subtitle.start);
       const typingEndRatio = params.typingWindow ?? 0.72;
-      const progress = Math.min(1, Math.max(0, (now - subtitle.start) / (dur * typingEndRatio)));
+      const elapsed = Math.max(0, audioTime - subtitle.start);
+      const progress = Math.min(1, elapsed / (dur * typingEndRatio));
       const totalSteps = this.cachedSteps.length;
 
       if (totalSteps > 0) {
@@ -275,12 +276,19 @@ export class KeyboardLyricRenderer extends BaseRenderer {
         typedText = progress >= 1 ? subtitle.text : this.cachedSteps[curIdx].displayStr;
 
         if (curIdx > this.lastStepIndex) {
-          // 새로 입력된 자모들의 키를 모두 트리거 (빠른 구간에서도 누락 방지)
-          for (let s = Math.max(0, this.lastStepIndex + 1); s <= curIdx; s++) {
-            activeKeyId = this.cachedSteps[s].keyId;
-            this._pendingTriggerKeys = this._pendingTriggerKeys || [];
-            this._pendingTriggerKeys.push(activeKeyId);
+          this._pendingTriggerKeys = this._pendingTriggerKeys || [];
+          // 탐색(Seek) 등으로 한 번에 3스텝 이상 점프한 경우는 마지막 키만 눌러 한꺼번에 눌리는 현상 방지
+          const jumpCount = curIdx - this.lastStepIndex;
+          if (jumpCount > 2) {
+            this._pendingTriggerKeys.push(this.cachedSteps[curIdx].keyId);
+          } else {
+            for (let s = Math.max(0, this.lastStepIndex + 1); s <= curIdx; s++) {
+              this._pendingTriggerKeys.push(this.cachedSteps[s].keyId);
+            }
           }
+          this.lastStepIndex = curIdx;
+        } else if (curIdx < this.lastStepIndex) {
+          // 사용자가 뒤로 되감기(Seek Back)한 경우 인덱스 동기화
           this.lastStepIndex = curIdx;
         }
       }
