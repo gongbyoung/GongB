@@ -22,6 +22,7 @@ const initialState = {
   currentTime: 0,
   duration: 0,
   waveformPeaks: null,
+  beatEvents: [], // [{ time, group (0:Low/Drum, 1:Bass, 2:Mid/Vocal, 3:High), lane, energy }]
 
   // 에셋 (커스텀 브러시, 커스텀 폰트, 자막)
   customBrushImg: null,

@@ -86,10 +86,91 @@ class AudioEngine {
       const buf = await resp.arrayBuffer();
       const decoded = await this.audioCtx.decodeAudioData(buf);
       const peaks = this._extractPeaks(decoded, 280);
-      store.setState({ waveformPeaks: peaks, duration: decoded.duration }, 'audio:waveformReady');
+      const beatEvents = this._extractBeatEvents(decoded);
+      store.setState({ waveformPeaks: peaks, beatEvents, duration: decoded.duration }, 'audio:waveformReady');
     } catch (err) {
       console.warn('[AudioEngine] 파형 추출 생략:', err.message);
     }
+  }
+
+  /**
+   * 전체 오디오 버퍼를 선행 분석(Pre-analysis)하여 정확한 Onset 비트 타임라인 추출
+   * - Low(저음 킥/베이스), Mid(중음 보컬/코드), High(고음 하이햇/신스) 대역 분리 감지
+   */
+  _extractBeatEvents(audioBuffer) {
+    const data = audioBuffer.getChannelData(0);
+    const sr = audioBuffer.sampleRate;
+    const hopSize = Math.floor(sr / 30); // 30Hz (33.3ms 단위 정밀 분석)
+    const events = [];
+
+    let lp1 = 0; // 로우패스 필터 상태 (저음 분리)
+    let lp2 = 0; // 미드패스용 로우패스 상태
+    let prevLow = 0, prevMid = 0, prevHigh = 0;
+    let avgLow = 0.01, avgMid = 0.01, avgHigh = 0.01;
+    let cd = [0, 0, 0, 0];
+
+    const alphaLow = 0.04;
+    const alphaMid = 0.25;
+
+    for (let pos = 0; pos < data.length; pos += hopSize) {
+      const end = Math.min(data.length, pos + hopSize);
+      let sumLow = 0, sumMid = 0, sumHigh = 0;
+      let prevSample = pos > 0 ? data[pos - 1] : 0;
+
+      for (let i = pos; i < end; i++) {
+        const s = data[i];
+        lp1 += alphaLow * (s - lp1);
+        lp2 += alphaMid * (s - lp2);
+
+        const low = lp1;
+        const mid = lp2 - lp1;
+        const high = s - prevSample;
+        prevSample = s;
+
+        sumLow += low * low;
+        sumMid += mid * mid;
+        sumHigh += high * high;
+      }
+
+      const n = Math.max(1, end - pos);
+      const eLow = Math.sqrt(sumLow / n);
+      const eMid = Math.sqrt(sumMid / n);
+      const eHigh = Math.sqrt(sumHigh / n);
+
+      avgLow = avgLow * 0.92 + eLow * 0.08;
+      avgMid = avgMid * 0.92 + eMid * 0.08;
+      avgHigh = avgHigh * 0.92 + eHigh * 0.08;
+
+      const time = pos / sr;
+      for (let g = 0; g < 4; g++) if (cd[g] > 0) cd[g]--;
+
+      // 0: Drum/Kick (저음 급상승)
+      if (eLow > avgLow * 1.45 && eLow - prevLow > 0.015 && cd[0] <= 0) {
+        events.push({ time, group: 0, lane: events.length % 3, energy: Math.min(1, eLow / (avgLow * 2.2)) });
+        cd[0] = 6;
+      }
+      // 1: Bass (지속 저음 피크)
+      if (eLow > avgLow * 1.25 && cd[1] <= 0) {
+        events.push({ time, group: 1, lane: 3 + (events.length % 3), energy: Math.min(1, eLow / (avgLow * 2.0)) });
+        cd[1] = 8;
+      }
+      // 2: Vocal/Mid (중음 선율 피크)
+      if (eMid > avgMid * 1.42 && eMid - prevMid > 0.01 && cd[2] <= 0) {
+        events.push({ time, group: 2, lane: 6 + (events.length % 3), energy: Math.min(1, eMid / (avgMid * 2.2)) });
+        cd[2] = 7;
+      }
+      // 3: High/Synth (고음 타격)
+      if (eHigh > avgHigh * 1.5 && eHigh - prevHigh > 0.008 && cd[3] <= 0) {
+        events.push({ time, group: 3, lane: 9 + (events.length % 3), energy: Math.min(1, eHigh / (avgHigh * 2.4)) });
+        cd[3] = 5;
+      }
+
+      prevLow = eLow;
+      prevMid = eMid;
+      prevHigh = eHigh;
+    }
+
+    return events;
   }
 
   _extractPeaks(audioBuffer, numBars = 280) {

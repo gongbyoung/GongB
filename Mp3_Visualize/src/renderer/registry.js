@@ -1,25 +1,24 @@
 /**
  * src/renderer/registry.js
- * 렌더러 플러그인 등록부
- * - 새로운 비주얼 모드나 오버레이를 만들면 이 배열에 1줄만 추가하면 UI·루프·녹화가 자동 연결됨
+ * 뮤직비디오 실전용 베이스 모드 + 캘리그라피/키네틱 자막 오버레이 등록
  */
 import { PolarReactorRenderer } from './polar-reactor.js';
+import { SpectrumRenderer } from './spectrum.js';
 import { PaintWipeRenderer } from './paint-wipe.js';
 import { ReactiveRenderer } from './reactive.js';
-import { SpectrumRenderer } from './spectrum.js';
 import { RhythmHighwayRenderer } from './rhythm-highway.js';
-import { InfiniteMandalaRenderer } from './infinite-mandala.js';
-import { KaleidoscopeRenderer } from './kaleidoscope.js';
+import { SkyCloudRenderer } from './sky-cloud.js';
+import { KeyboardLyricRenderer } from './keyboard-lyric.js';
 import { LyricOverlayRenderer } from './lyric-overlay.js';
 
 export const RENDERERS = [
   PolarReactorRenderer,
+  SpectrumRenderer,
   PaintWipeRenderer,
   ReactiveRenderer,
-  SpectrumRenderer,
   RhythmHighwayRenderer,
-  InfiniteMandalaRenderer,
-  KaleidoscopeRenderer,
+  SkyCloudRenderer,
+  KeyboardLyricRenderer,
   LyricOverlayRenderer,
 ];
 
