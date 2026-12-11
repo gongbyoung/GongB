@@ -1,7 +1,7 @@
 /**
  * [모듈 5] js/mandalaShapeConfig.js
- * 역할: PARAM_SCHEMA(한글 라벨 포함) 및 배경 채색과 분리된 '만다라 전용 경계선 색·내부 채색(4색 팔레트/그라디언트)',
- *       레이어 토글, 3D 셰이딩, 자모 점 연결·오목볼록 변형, 전체 설정 직렬화/복원을 관리합니다.
+ * 역할: PARAM_SCHEMA 및 가사별 고유 작품 변이(lyricAdaptiveMorph), 가사별 자동 조색(lyric_adaptive),
+ *       자모 쉐이프 주력화 가중치, 레이어 토글, 전체 설정 직렬화/복원을 관리합니다.
  */
 window.MandalaApp = window.MandalaApp || {};
 
@@ -12,20 +12,20 @@ window.MandalaApp.PARAM_SCHEMA = [
   { key: 'spawnInterval', label: '파동 방출 간격', el: 'spawnIntervalRange', valEl: 'spawnIntervalVal', type: 'float', default: 0.9 },
   { key: 'spiralTwist', label: '소용돌이 비틀림', el: 'spiralTwistRange', valEl: 'spiralTwistVal', type: 'float', default: 0.25 },
 
-  // 만다라 전용 경계선 & 내부 채색 파라미터 (배경과 독립 제어)
-  { key: 'mandalaFillOpacity', label: '만다라 내부 채색 불투명도', el: 'mandalaFillOpacityRange', valEl: 'mandalaFillOpacityVal', type: 'percent', default: 0.86 },
+  // 만다라 전용 경계선 & 내부 채색 파라미터
+  { key: 'mandalaFillOpacity', label: '만다라 내부 채색 불투명도', el: 'mandalaFillOpacityRange', valEl: 'mandalaFillOpacityVal', type: 'percent', default: 0.88 },
   { key: 'mandalaStrokeWidth', label: '만다라 경계선 굵기', el: 'mandalaStrokeWidthRange', valEl: 'mandalaStrokeWidthVal', type: 'float', default: 1.6 },
   { key: 'mandalaStrokeOpacity', label: '만다라 경계선 선명도', el: 'mandalaStrokeOpacityRange', valEl: 'mandalaStrokeOpacityVal', type: 'percent', default: 0.92 },
-  { key: 'mandalaColorRichness', label: '만다라 내부 그라디언트 입체감', el: 'mandalaColorRichnessRange', valEl: 'mandalaColorRichnessVal', type: 'percent', default: 0.65 },
+  { key: 'mandalaColorRichness', label: '만다라 내부 그라디언트 입체감', el: 'mandalaColorRichnessRange', valEl: 'mandalaColorRichnessVal', type: 'percent', default: 0.72 },
 
   // Shape 4축 + 변형 파라미터
-  { key: 'shapeSymmetrySync', label: 'Shape 대칭각 연동', el: 'shapeSymmetrySyncRange', valEl: 'shapeSymmetrySyncVal', type: 'percent', default: 0.70 },
-  { key: 'shapeMotifWeight', label: 'Shape 모티프 반영', el: 'shapeMotifWeightRange', valEl: 'shapeMotifWeightVal', type: 'percent', default: 0.75 },
-  { key: 'shapeRadialModulation', label: 'Shape 방위각 변조', el: 'shapeRadialModRange', valEl: 'shapeRadialModVal', type: 'percent', default: 0.35 },
-  { key: 'shapeStampRepeat', label: 'Shape 조각 스탬프', el: 'shapeStampRepeatRange', valEl: 'shapeStampRepeatVal', type: 'percent', default: 0.30 },
+  { key: 'shapeSymmetrySync', label: 'Shape 대칭각 연동', el: 'shapeSymmetrySyncRange', valEl: 'shapeSymmetrySyncVal', type: 'percent', default: 0.75 },
+  { key: 'shapeMotifWeight', label: 'Shape 모티프 반영', el: 'shapeMotifWeightRange', valEl: 'shapeMotifWeightVal', type: 'percent', default: 0.80 },
+  { key: 'shapeRadialModulation', label: 'Shape 방위각 변조', el: 'shapeRadialModRange', valEl: 'shapeRadialModVal', type: 'percent', default: 0.55 },
+  { key: 'shapeStampRepeat', label: 'Shape 조각 스탬프', el: 'shapeStampRepeatRange', valEl: 'shapeStampRepeatVal', type: 'percent', default: 0.35 },
   { key: 'shapeWaveFreq', label: '파동 주파수', el: 'shapeWaveFreqRange', valEl: 'shapeWaveFreqVal', type: 'int', default: 3 },
-  { key: 'shapeTwistSkew', label: '층별 나선 꼬임', el: 'shapeTwistSkewRange', valEl: 'shapeTwistSkewVal', type: 'float', default: 0.20 },
-  { key: 'shapeLayerScaleMod', label: '층 스케일 리듬', el: 'shapeLayerScaleModRange', valEl: 'shapeLayerScaleModVal', type: 'percent', default: 0.15 },
+  { key: 'shapeTwistSkew', label: '층별 나선 꼬임', el: 'shapeTwistSkewRange', valEl: 'shapeTwistSkewVal', type: 'float', default: 0.25 },
+  { key: 'shapeLayerScaleMod', label: '층 스케일 리듬', el: 'shapeLayerScaleModRange', valEl: 'shapeLayerScaleModVal', type: 'percent', default: 0.25 },
   { key: 'shapeWeight', label: '중앙 Shape 알파', el: 'shapeWeightRange', valEl: 'shapeWeightVal', type: 'percent', default: 0.55 },
   { key: 'shapeScale', label: '중앙 Shape 배율', el: 'shapeScaleRange', valEl: 'shapeScaleVal', type: 'float', default: 1.0 },
   { key: 'shapeGamma', label: 'Shape 감마(세선화)', el: 'shapeGammaRange', valEl: 'shapeGammaVal', type: 'float', default: 1.35 },
@@ -39,33 +39,33 @@ window.MandalaApp.PARAM_SCHEMA = [
   // 3D 셰이딩 & 골격
   { key: 'depth3D', label: '3D 입체 깊이', el: 'depth3DRange', valEl: 'depth3DVal', type: 'percentFloat', default: 0.85 },
   { key: 'tilt3D', label: '3D 원근 틸트', el: 'tilt3DRange', valEl: 'tilt3DVal', type: 'percentFloat', default: 0.30 },
-  { key: 'skeletonOpacity', label: '3D 만다라 전체 강도', el: 'skeletonOpacityRange', valEl: 'skeletonOpacityVal', type: 'percent', default: 0.92 },
+  { key: 'skeletonOpacity', label: '3D 만다라 링 강도', el: 'skeletonOpacityRange', valEl: 'skeletonOpacityVal', type: 'percent', default: 0.62 },
   { key: 'symmetry', label: '기준 대칭 각수', el: 'symmetryRange', valEl: 'symmetryVal', type: 'int', default: 12 },
   { key: 'layers', label: '만다라 층수', el: 'layersRange', valEl: 'layersVal', type: 'int', default: 6 },
   { key: 'petalCurvature', label: '쉐이프 곡률', el: 'petalCurveRange', valEl: 'petalCurveVal', type: 'float', default: 0.65 },
   { key: 'safeMarginRatio', label: '안전 여백 비율', el: 'safeMarginRatioRange', valEl: 'safeMarginRatioVal', type: 'percent', default: 0.24 },
 
-  // 아티스트 자모 & 점 연결 & 오목/볼록 틀 변형
-  { key: 'jamoDeformAmount', label: '자모 예술 변형률', el: 'jamoDeformRange', valEl: 'jamoDeformVal', type: 'percent', default: 0.50 },
-  { key: 'jamoWeight', label: '자모 글리프 비중', el: 'jamoWeightRange', valEl: 'jamoWeightVal', type: 'percent', default: 0.38 },
-  { key: 'jamoSelfSpinSpeed', label: '자모 자체 회전', el: 'jamoSelfSpinRange', valEl: 'jamoSelfSpinVal', type: 'float', default: 0.55 },
-  { key: 'jamoShadowBlur', label: '자모 그림자 깊이', el: 'jamoShadowBlurRange', valEl: 'jamoShadowBlurVal', type: 'int', default: 12 },
-  { key: 'jamoStrokeWidth', label: '자모 획 굵기', el: 'jamoStrokeRange', valEl: 'jamoStrokeVal', type: 'float', default: 1.4 },
-  { key: 'jamoDoubleOffset', label: '자모 이중선 오프셋', el: 'jamoDoubleOffsetRange', valEl: 'jamoDoubleOffsetVal', type: 'int', default: 4 },
-  { key: 'jamoScale', label: '자모 크기 배율', el: 'jamoScaleRange', valEl: 'jamoScaleVal', type: 'float', default: 0.70 },
-  { key: 'jamoCount', label: '자모 개수', el: 'jamoCountRange', valEl: 'jamoCountVal', type: 'int', default: 8 },
-  { key: 'jamoJitter', label: '자모 흔들림', el: 'jamoJitterRange', valEl: 'jamoJitterVal', type: 'percent', default: 0.18 },
-  { key: 'jamoInnerHollow', label: '자모 중심 비움', el: 'jamoInnerHollowRange', valEl: 'jamoInnerHollowVal', type: 'percent', default: 0.36 },
+  // 아티스트 자모 & 점 연결 & 오목/볼록 틀 변형 (주역 조형)
+  { key: 'jamoDeformAmount', label: '자모 예술 변형률', el: 'jamoDeformRange', valEl: 'jamoDeformVal', type: 'percent', default: 0.65 },
+  { key: 'jamoWeight', label: '자모 글리프 비중', el: 'jamoWeightRange', valEl: 'jamoWeightVal', type: 'percent', default: 0.78 },
+  { key: 'jamoSelfSpinSpeed', label: '자모 자체 회전', el: 'jamoSelfSpinRange', valEl: 'jamoSelfSpinVal', type: 'float', default: 0.65 },
+  { key: 'jamoShadowBlur', label: '자모 그림자 깊이', el: 'jamoShadowBlurRange', valEl: 'jamoShadowBlurVal', type: 'int', default: 14 },
+  { key: 'jamoStrokeWidth', label: '자모 획 굵기', el: 'jamoStrokeRange', valEl: 'jamoStrokeVal', type: 'float', default: 2.0 },
+  { key: 'jamoDoubleOffset', label: '자모 이중선 오프셋', el: 'jamoDoubleOffsetRange', valEl: 'jamoDoubleOffsetVal', type: 'int', default: 5 },
+  { key: 'jamoScale', label: '자모 크기 배율', el: 'jamoScaleRange', valEl: 'jamoScaleVal', type: 'float', default: 0.95 },
+  { key: 'jamoCount', label: '자모 개수', el: 'jamoCountRange', valEl: 'jamoCountVal', type: 'int', default: 10 },
+  { key: 'jamoJitter', label: '자모 흔들림', el: 'jamoJitterRange', valEl: 'jamoJitterVal', type: 'percent', default: 0.14 },
+  { key: 'jamoInnerHollow', label: '자모 중심 비움', el: 'jamoInnerHollowRange', valEl: 'jamoInnerHollowVal', type: 'percent', default: 0.28 },
 
-  { key: 'jamoConnectAlpha', label: '자모 점 연결 농도', el: 'jamoConnectAlphaRange', valEl: 'jamoConnectAlphaVal', type: 'percent', default: 0.55 },
+  { key: 'jamoConnectAlpha', label: '자모 점 연결 농도', el: 'jamoConnectAlphaRange', valEl: 'jamoConnectAlphaVal', type: 'percent', default: 0.82 },
   { key: 'jamoConnectStep', label: '점 건너뛰기 간격', el: 'jamoConnectStepRange', valEl: 'jamoConnectStepVal', type: 'int', default: 1 },
-  { key: 'jamoRadialRepeat', label: '중심 원형 회전 복제', el: 'jamoRadialRepeatRange', valEl: 'jamoRadialRepeatVal', type: 'int', default: 6 },
-  { key: 'frameConcaveConvex', label: '사각틀 오목·볼록', el: 'frameConcaveConvexRange', valEl: 'frameConcaveConvexVal', type: 'float', default: 0.55 },
-  { key: 'frameReconnectAlpha', label: '틀 재연결 농도', el: 'frameReconnectAlphaRange', valEl: 'frameReconnectAlphaVal', type: 'percent', default: 0.50 },
+  { key: 'jamoRadialRepeat', label: '중심 원형 회전 복제', el: 'jamoRadialRepeatRange', valEl: 'jamoRadialRepeatVal', type: 'int', default: 8 },
+  { key: 'frameConcaveConvex', label: '사각틀 오목·볼록', el: 'frameConcaveConvexRange', valEl: 'frameConcaveConvexVal', type: 'float', default: 0.65 },
+  { key: 'frameReconnectAlpha', label: '틀 재연결 농도', el: 'frameReconnectAlphaRange', valEl: 'frameReconnectAlphaVal', type: 'percent', default: 0.78 },
 
   // 네온 발광
-  { key: 'neonGlowStrength', label: '네온 글로우 강도', el: 'neonGlowRange', valEl: 'neonGlowVal', type: 'percent', default: 0.40 },
-  { key: 'neonCoreBoost', label: '네온 코어 광량', el: 'neonCoreRange', valEl: 'neonCoreVal', type: 'percent', default: 0.45 },
+  { key: 'neonGlowStrength', label: '네온 글로우 강도', el: 'neonGlowRange', valEl: 'neonGlowVal', type: 'percent', default: 0.42 },
+  { key: 'neonCoreBoost', label: '네온 코어 광량', el: 'neonCoreRange', valEl: 'neonCoreVal', type: 'percent', default: 0.48 },
   { key: 'neonPulseSpeed', label: '네온 펄스 속도', el: 'neonPulseRange', valEl: 'neonPulseVal', type: 'float', default: 1.2 },
 
   // 수채화 · 유화 · 점묘화
@@ -84,7 +84,7 @@ window.MandalaApp.PARAM_SCHEMA = [
 
 class MandalaShapeConfig {
   constructor() {
-    this.storageKey = 'mandala_studio_v14_mandala_color_preset';
+    this.storageKey = 'mandala_studio_v15_lyric_artwork_preset';
     this.resetToDefaults();
     this.loadFromLocalStorage();
   }
@@ -96,15 +96,16 @@ class MandalaShapeConfig {
       this[item.key] = item.default;
     }
 
-    // 만다라 전용 채색 설정 (경계선 색 + 내부 채색 4색 멀티 팔레트)
-    this.mandalaColorMode = 'independent'; // 'independent' (만다라 독립 4색+경계선) | 'follow_bg' (배경 테마 연동) | 'complement_bg' (배경 보색 대비)
-    this.mandalaFillStyle = 'radial_petal_grad'; // 'radial_petal_grad' | 'solid_faceted' | 'wire_only'
-    this.mandalaStrokeColor = '#ffd98a';   // 만다라 경계선 색 (기본 금빛 림)
+    this.lyricAdaptiveMorph = true;
+
+    this.mandalaColorMode = 'lyric_adaptive';
+    this.mandalaFillStyle = 'radial_petal_grad';
+    this.mandalaStrokeColor = '#ffd98a';
     this.mandalaFillColors = [
-      '#1e3a5f', // 내부 채색 1 (코어·기저)
-      '#2e6f95', // 내부 채색 2 (꽃잎 주조)
-      '#d97742', // 내부 채색 3 (다이아·관문 포인트)
-      '#f4d58d'  // 내부 채색 4 (구슬·하이라이트)
+      '#1e3a5f',
+      '#2e6f95',
+      '#d97742',
+      '#f4d58d'
     ];
 
     this.includeLayers = {
@@ -143,7 +144,6 @@ class MandalaShapeConfig {
     this.flowModePolicy = 'auto';
     this.transitionMode = 'dual_wave';
 
-    // 배경 그라디언트 설정
     this.colorThemePreset = 'auto';
     this.gradientGraph = {
       type: 'radial',
@@ -194,9 +194,8 @@ class MandalaShapeConfig {
 
   updateColorInterpolation(plan, dt = 0.016) {
     if (!plan) return;
-    const rate = Math.min(1, dt * 2.5);
+    const rate = Math.min(1, dt * 2.8);
 
-    // 1. 배경 그라디언트 보간
     const targetBgStops = this.colorThemePreset === 'auto'
       ? plan.activeColorPreset.stops
       : this.gradientGraph.stops;
@@ -208,11 +207,13 @@ class MandalaShapeConfig {
       cur.color = this._lerpHex(cur.color, tgt.color, rate);
     }
 
-    // 2. 만다라 전용 내부 채색(4색) 및 경계선 색 보간
     let targetMandalaPalette = this.mandalaFillColors;
     let targetStroke = this.mandalaStrokeColor;
 
-    if (this.mandalaColorMode === 'follow_bg') {
+    if (this.mandalaColorMode === 'lyric_adaptive' && plan.sceneDNA) {
+      targetMandalaPalette = plan.sceneDNA.mandalaFillColors;
+      targetStroke = plan.sceneDNA.mandalaStrokeColor;
+    } else if (this.mandalaColorMode === 'follow_bg') {
       targetMandalaPalette = targetBgStops.map(s => s.color);
       targetStroke = targetBgStops[3]?.color || '#ffffff';
     } else if (this.mandalaColorMode === 'complement_bg') {

@@ -1,8 +1,8 @@
 /**
  * [모듈 3] js/formAndColorPlanner.js
- * 역할: GitHub 저장소 에셋(shape_manifest.json) 로드, 로마자·한글 키워드 매칭,
- *       그리고 선택된 Shape의 기하학적 성격에 맞춰 만다라 대칭 각수(suggestedSymmetry)와
- *       링 모티프 순서(ringRecipe)를 설계합니다.
+ * 역할: 1) GitHub 에셋 로드 및 로마자·한글 키워드 매칭,
+ *       2) 가사 한 줄마다 완전히 다른 한 점의 만다라 작품이 되도록 고유 구조 지문(sceneDNA:
+ *          대칭각·층수·링 조합·곡률·자모 배치/연결/오목볼록 모드·고유 조색 팔레트)을 생성합니다.
  */
 window.MandalaApp = window.MandalaApp || {};
 
@@ -39,6 +39,17 @@ class FormAndColorPlanner {
       nunmul: ['눈물', '비', '그리움', '슬픔'],
       sarang: ['사랑', '마음', '님', '꽃']
     };
+
+    this.wordHueLexicon = [
+      { words: ['불', '붉은', '뜨겁', '심장', '열정', '태양', '노을', '단풍'], hue: 12, sat: 78, light: 54 },
+      { words: ['금', '황금', '햇살', '빛', '찬란', '별', '왕관'], hue: 42, sat: 82, light: 58 },
+      { words: ['봄', '잎', '나무', '숲', '풀', '초록', '새싹', '자연'], hue: 138, sat: 58, light: 48 },
+      { words: ['바다', '파도', '물결', '비', '눈물', '하늘', '푸른', '강'], hue: 205, sat: 72, light: 52 },
+      { words: ['밤', '달', '새벽', '고요', '어둠', '그림자', '수묵', '먹'], hue: 232, sat: 56, light: 42 },
+      { words: ['꿈', '신비', '은하', '우주', '보라', '안개', '영혼'], hue: 274, sat: 66, light: 54 },
+      { words: ['꽃', '사랑', '설렘', '미소', '연꽃', '분홍', '그리움', '님'], hue: 334, sat: 70, light: 58 },
+      { words: ['하얀', '눈', '겨울', '서리', '순수', '바람', '구름'], hue: 195, sat: 28, light: 72 }
+    ];
 
     this.colorPresets = {
       sumi_gold: {
@@ -89,6 +100,138 @@ class FormAndColorPlanner {
         ],
         moodKeywords: ['비', '눈물', '그리움', '바다', '별', '은하', '하늘', '물']
       }
+    };
+  }
+
+  _hashText(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  _seededRng(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a |= 0;
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  _hslToHex(h, s, l) {
+    h = ((h % 360) + 360) % 360;
+    s = Math.max(0, Math.min(100, s)) / 100;
+    l = Math.max(0, Math.min(100, l)) / 100;
+    const c = (1 - Math.abs(2 * l - 1)) * s;
+    const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+    const m = l - c / 2;
+    let r = 0, g = 0, b = 0;
+    if (h < 60) { r = c; g = x; b = 0; }
+    else if (h < 120) { r = x; g = c; b = 0; }
+    else if (h < 180) { r = 0; g = c; b = x; }
+    else if (h < 240) { r = 0; g = x; b = c; }
+    else if (h < 300) { r = x; g = 0; b = c; }
+    else { r = c; g = 0; b = x; }
+    const toHex = (v) => Math.round((v + m) * 255).toString(16).padStart(2, '0');
+    return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+  }
+
+  generateLyricArtworkDNA(scene, globalConfig) {
+    const text = scene.lyricText || '';
+    const jamo = scene.jamoProfile || {};
+    const seed = this._hashText(`${text}_${scene.index}`);
+    const rng = this._seededRng(seed);
+
+    let baseHue = (seed % 360);
+    let baseSat = 64;
+    let baseLight = 50;
+    let matchedHits = 0;
+
+    for (const entry of this.wordHueLexicon) {
+      for (const w of entry.words) {
+        if (text.includes(w)) {
+          if (matchedHits === 0) {
+            baseHue = entry.hue + ((seed % 28) - 14);
+            baseSat = entry.sat;
+            baseLight = entry.light;
+          } else {
+            baseHue = (baseHue * 0.65 + entry.hue * 0.35 + 360) % 360;
+          }
+          matchedHits++;
+        }
+      }
+    }
+
+    const density = jamo.densityRatio || 0.3;
+    const harmonyShift = [35, 145, 210, 290][seed % 4];
+    const accentHue = (baseHue + harmonyShift) % 360;
+    const subHue = (baseHue + (rng() > 0.5 ? 55 : -55) + 360) % 360;
+
+    const mandalaFillColors = [
+      this._hslToHex(baseHue, baseSat * 0.85, Math.max(20, baseLight - 22 - density * 10)),
+      this._hslToHex(subHue, baseSat, baseLight),
+      this._hslToHex(accentHue, Math.min(92, baseSat + 12), Math.min(72, baseLight + 8)),
+      this._hslToHex((accentHue + 25) % 360, Math.min(95, baseSat + 15), Math.min(86, baseLight + 24))
+    ];
+
+    const mandalaStrokeColor = this._hslToHex((accentHue + 15) % 360, Math.min(95, baseSat + 18), 84);
+
+    const bgStops = [
+      { pos: 0.00, color: this._hslToHex((baseHue + 180) % 360, 42, 8) },
+      { pos: 0.38, color: this._hslToHex(baseHue, 48, 16 + Math.round(rng() * 8)) },
+      { pos: 0.74, color: this._hslToHex(subHue, 45, 24 + Math.round(rng() * 12)) },
+      { pos: 1.00, color: this._hslToHex((baseHue + 20) % 360, 35, 11) }
+    ];
+
+    const symPool = jamo.strokeGeometry === 'circle_embrace'
+      ? [8, 12, 16, 20]
+      : (jamo.strokeGeometry === 'right_angle_cut' ? [6, 8, 10, 12] : [10, 12, 14, 18]);
+    const dynamicSymmetry = symPool[seed % symPool.length];
+    const dynamicLayers = 4 + (seed % 5);
+    const dynamicCurvature = Number((0.35 + rng() * 0.75).toFixed(2));
+
+    const allRingTypes = ['lotus_petal', 'diamond_mandala', 'gate_3d', 'beads_3d', 'scallop_3d', 'flame_3d', 'arch_polygon'];
+    const ringOrder = [];
+    for (let i = 0; i < dynamicLayers; i++) {
+      const pickIdx = Math.floor(rng() * allRingTypes.length);
+      ringOrder.push(allRingTypes[pickIdx]);
+    }
+    if (jamo.axisDirection === 'vertical_drop') ringOrder[0] = 'flame_3d';
+    else if (jamo.strokeGeometry === 'right_angle_cut') ringOrder[Math.min(1, ringOrder.length - 1)] = 'gate_3d';
+    else if (jamo.strokeGeometry === 'circle_embrace') ringOrder[0] = 'lotus_petal';
+
+    const morphModes = ['faceted_star', 'spiral_warp', 'organic_bloom', 'harmonic_wave'];
+    const connectModes = ['sequential_ring', 'star_skip', 'center_spoke'];
+    const frameModes = ['mixed_wave', 'concave_pinch', 'convex_bulge'];
+    const reconnectModes = ['vertices_loop', 'midpoints_web', 'both'];
+    const jamoStyles = ['seal_abstract', 'arch_monoline', 'calligraphy_taper', 'hanok_lattice', 'constellation_node', 'deconstructed_shard'];
+    const jamoLayouts = ['orbit_constellation', 'golden_spiral', 'asymmetric_drift', 'axis_split', 'radial_ring'];
+
+    return {
+      seed,
+      dynamicSymmetry,
+      dynamicLayers,
+      dynamicCurvature,
+      ringOrder,
+      shapeMorphMode: morphModes[seed % morphModes.length],
+      waveFreq: 2 + (seed % 7),
+      twistSkew: Number((0.1 + rng() * 0.55).toFixed(2)),
+      jamoConnectMode: connectModes[(seed >> 2) % connectModes.length],
+      jamoConnectCurve: (seed % 2 === 0) ? 'smooth' : 'straight',
+      jamoRadialRepeat: [4, 6, 8, 10, 12][(seed >> 3) % 5],
+      frameDeformMode: frameModes[(seed >> 4) % frameModes.length],
+      frameReconnectMode: reconnectModes[(seed >> 5) % reconnectModes.length],
+      frameConcaveConvex: Number((0.25 + rng() * 0.70).toFixed(2)),
+      jamoArtStyle: jamoStyles[(seed >> 6) % jamoStyles.length],
+      jamoLayout: jamoLayouts[(seed >> 7) % jamoLayouts.length],
+      mandalaFillColors,
+      mandalaStrokeColor,
+      bgStops
     };
   }
 
@@ -185,7 +328,7 @@ class FormAndColorPlanner {
       promptHint: item.promptHint || ''
     }));
     return {
-      version: '8.0',
+      version: '15.0',
       shapes: cleanList(this.manifest.shapes),
       patterns: cleanList(this.manifest.patterns)
     };
@@ -218,9 +361,6 @@ class FormAndColorPlanner {
     });
   }
 
-  /**
-   * 선택된 Shape의 이름·성격에 따라 만다라의 대칭 각수(N)와 링 모티프 배합을 도출
-   */
   deriveShapeMorphology(shapeAsset) {
     const name = ((shapeAsset && (shapeAsset.id || shapeAsset.name)) || '').toLowerCase();
 
@@ -259,6 +399,7 @@ class FormAndColorPlanner {
 
     const text = scene.lyricText;
     const jamo = scene.jamoProfile;
+    const sceneDNA = this.generateLyricArtworkDNA(scene, globalConfig);
 
     let selectedShape = this.manifest.shapes[0] || null;
     if (globalConfig.shapeSelection && globalConfig.shapeSelection !== 'auto') {
@@ -269,10 +410,10 @@ class FormAndColorPlanner {
         const s = this.manifest.shapes[i];
         let score = 0;
         for (const tag of (s.moodTags || [])) {
-          if (text.includes(tag)) score += 5;
+          if (text.includes(tag)) score += 6;
         }
-        if ((scene.index % this.manifest.shapes.length) === i) {
-          score += 1.2;
+        if ((sceneDNA.seed + i) % this.manifest.shapes.length === 0) {
+          score += 2.0;
         }
         if (score > bestScore) {
           bestScore = score;
@@ -287,12 +428,12 @@ class FormAndColorPlanner {
     } else if (globalConfig.patternSelection && globalConfig.patternSelection !== 'auto') {
       selectedPattern = this.manifest.patterns.find(p => p.id === globalConfig.patternSelection) || null;
     } else if (this.manifest.patterns.length > 0) {
-      let bestPat = this.manifest.patterns[scene.index % this.manifest.patterns.length];
+      let bestPat = this.manifest.patterns[(sceneDNA.seed) % this.manifest.patterns.length];
       let bestPatScore = 0;
       for (const p of this.manifest.patterns) {
         let sc = 0;
         for (const tag of (p.moodTags || [])) {
-          if (text.includes(tag)) sc += 4;
+          if (text.includes(tag)) sc += 5;
         }
         if (sc > bestPatScore) {
           bestPatScore = sc;
@@ -303,18 +444,17 @@ class FormAndColorPlanner {
     }
 
     let colorPresetKey = globalConfig.colorThemePreset;
+    let activeColorPreset = null;
     if (colorPresetKey === 'auto') {
-      colorPresetKey = 'sumi_gold';
-      let maxHits = 0;
-      for (const [key, preset] of Object.entries(this.colorPresets)) {
-        const hits = preset.moodKeywords.filter(kw => text.includes(kw)).length;
-        if (hits > maxHits) {
-          maxHits = hits;
-          colorPresetKey = key;
-        }
-      }
+      activeColorPreset = {
+        name: `가사 고유 조색 (${scene.sceneId})`,
+        type: 'radial',
+        curve: 'smooth',
+        stops: sceneDNA.bgStops
+      };
+    } else {
+      activeColorPreset = this.colorPresets[colorPresetKey] || this.colorPresets.sumi_gold;
     }
-    const activeColorPreset = this.colorPresets[colorPresetKey] || this.colorPresets.sumi_gold;
 
     let autoSuggestedMode = 'expand';
     if (text.includes('사라') || text.includes('멀어') || text.includes('밤') || text.includes('기억') || audioMetrics.moodVibe === 'fading') {
@@ -341,7 +481,8 @@ class FormAndColorPlanner {
       autoSuggestedMode,
       effectiveMode,
       jamoProfile: jamo,
-      shapeMorphology
+      shapeMorphology,
+      sceneDNA
     };
   }
 }

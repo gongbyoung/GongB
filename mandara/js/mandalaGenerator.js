@@ -1,7 +1,8 @@
 /**
  * [모듈 7] js/mandalaGenerator.js
- * 역할: 배경 채색과 분리된 '만다라 전용 경계선 색 + 내부 채색(4색 팔레트 · 방사형 그라디언트 · 3D 입체 셰이딩)'을
- *       연꽃잎·관문·구슬·다이아몬드·가리비·삼각성전 코어 및 자모 연결 구조에 적용합니다.
+ * 역할: 가사별 고유 작품 지문(sceneDNA)에 따른 만다라 구조·조색 변이, 자모 쉐이프 주력 렌더링
+ *       (점 연결 입체 폐곡선 + 사각틀 오목·볼록 변형 채움 + 아티스트 자모 회전),
+ *       3D 성전 링, 네온 발광, 수채화·유화·점묘화 질감을 통합 렌더링합니다.
  */
 window.MandalaApp = window.MandalaApp || {};
 
@@ -221,17 +222,12 @@ class MandalaGenerator {
     return `rgb(${r}, ${g}, ${b})`;
   }
 
-  /**
-   * 만다라 전용 경계선(stroke) + 내부 채색(fill) 3D 셰이딩 렌더러
-   * shapeConfig.mandalaFillStyle ('radial_petal_grad' | 'solid_faceted' | 'wire_only'),
-   * mandalaFillOpacity, mandalaStrokeWidth, mandalaStrokeOpacity, currentMandalaStroke 적용
-   */
   _paint3D(ctx, baseHex, rimHex, alpha, lineWidthScale, lightFactor, zElev, depth3D, shapeConfig = {}, gradBounds = null) {
     const fillStyleMode = shapeConfig.mandalaFillStyle || 'radial_petal_grad';
-    const fillOpacity = shapeConfig.mandalaFillOpacity ?? 0.86;
+    const fillOpacity = shapeConfig.mandalaFillOpacity ?? 0.88;
     const strokeW = (shapeConfig.mandalaStrokeWidth ?? 1.6) * lineWidthScale;
     const strokeOpacity = shapeConfig.mandalaStrokeOpacity ?? 0.92;
-    const richness = shapeConfig.mandalaColorRichness ?? 0.65;
+    const richness = shapeConfig.mandalaColorRichness ?? 0.72;
     const strokeColor = shapeConfig.currentMandalaStroke || rimHex || '#ffd98a';
 
     const zBias = (zElev - 0.5) * 18 * depth3D;
@@ -239,7 +235,6 @@ class MandalaGenerator {
 
     ctx.save();
 
-    // 1. 내부 채색(Fill)
     if (fillStyleMode !== 'wire_only' && fillOpacity > 0.01) {
       ctx.globalAlpha = Math.max(0, Math.min(1, alpha * fillOpacity));
 
@@ -258,7 +253,6 @@ class MandalaGenerator {
       ctx.fill();
     }
 
-    // 2. 경계선(Stroke)
     if (strokeW > 0.05 && strokeOpacity > 0.01) {
       ctx.globalAlpha = Math.max(0, Math.min(1, alpha * strokeOpacity));
       ctx.strokeStyle = this._shadeColor(strokeColor, lightFactor * 12 * depth3D);
@@ -489,8 +483,8 @@ class MandalaGenerator {
   }
 
   _renderNeonGlowLayer(ctx, width, height, cx, cy, radius, shapeConfig, mappedParams) {
-    const glowAmt = shapeConfig.neonGlowStrength ?? 0.40;
-    const coreBoost = shapeConfig.neonCoreBoost ?? 0.45;
+    const glowAmt = shapeConfig.neonGlowStrength ?? 0.42;
+    const coreBoost = shapeConfig.neonCoreBoost ?? 0.48;
     const pulseSpeed = shapeConfig.neonPulseSpeed ?? 1.2;
     const pulse = 0.90 + 0.10 * Math.sin(this.timeElapsed * pulseSpeed * Math.PI * 2);
 
@@ -684,8 +678,8 @@ class MandalaGenerator {
     const inc = shapeConfig.includeLayers || {};
     const depth3D = shapeConfig.depth3D ?? 0.85;
     const tilt3D = shapeConfig.tilt3D ?? 0.30;
+    const dna = (shapeConfig.lyricAdaptiveMorph !== false && plan && plan.sceneDNA) ? plan.sceneDNA : null;
 
-    // 만다라 전용 내부 채색 4색 & 경계선 색 로드
     const mandalaPalette = shapeConfig.currentMandalaColors || ['#1e3a5f', '#2e6f95', '#d97742', '#f4d58d'];
     const rimHex = shapeConfig.currentMandalaStroke || '#ffd98a';
 
@@ -714,18 +708,37 @@ class MandalaGenerator {
       }
     }
 
-    let effectiveSymmetry = shapeConfig.symmetry;
+    let baseSym = dna ? dna.dynamicSymmetry : shapeConfig.symmetry;
+    let effectiveSymmetry = baseSym;
     if (plan && plan.shapeMorphology && (shapeConfig.shapeSymmetrySync ?? 0) > 0.01) {
-      const targetN = plan.shapeMorphology.suggestedSymmetry || shapeConfig.symmetry;
-      const blended = Math.round(shapeConfig.symmetry + (targetN - shapeConfig.symmetry) * shapeConfig.shapeSymmetrySync);
+      const targetN = plan.shapeMorphology.suggestedSymmetry || baseSym;
+      const blended = Math.round(baseSym + (targetN - baseSym) * shapeConfig.shapeSymmetrySync);
       effectiveSymmetry = Math.max(4, Math.min(24, blended % 2 === 0 ? blended : blended + 1));
     }
+
+    const effectiveLayers = dna ? dna.dynamicLayers : shapeConfig.layers;
+    const effectiveCurvature = (dna ? dna.dynamicCurvature : shapeConfig.petalCurvature) * mappedParams.petalBloom;
+    const effectiveTwist = dna ? dna.twistSkew : (shapeConfig.shapeTwistSkew ?? 0.25);
+
+    const activeShapeConfig = dna ? {
+      ...shapeConfig,
+      shapeMorphMode: dna.shapeMorphMode,
+      shapeWaveFreq: dna.waveFreq,
+      jamoConnectMode: dna.jamoConnectMode,
+      jamoConnectCurve: dna.jamoConnectCurve,
+      jamoRadialRepeat: dna.jamoRadialRepeat,
+      frameDeformMode: dna.frameDeformMode,
+      frameReconnectMode: dna.frameReconnectMode,
+      frameConcaveConvex: dna.frameConcaveConvex,
+      jamoArtStyle: dna.jamoArtStyle,
+      jamoLayout: dna.jamoLayout
+    } : shapeConfig;
 
     // 1. 3D 만다라 층위별 채색 & 경계선 렌더링
     if (inc.temple3D !== false && shapeConfig.skeletonStyle !== 'none' && shapeConfig.skeletonOpacity > 0.01) {
       if (depth3D > 0.05) {
         ctx.save();
-        ctx.globalAlpha *= 0.38 * depth3D;
+        ctx.globalAlpha *= 0.36 * depth3D;
         ctx.beginPath();
         ctx.arc(4 * depth3D, 10 * depth3D, radius * 1.01, 0, Math.PI * 2);
         ctx.fillStyle = '#03050a';
@@ -733,19 +746,19 @@ class MandalaGenerator {
         ctx.restore();
       }
 
-      const layers = shapeConfig.layers;
       ctx.save();
       ctx.globalAlpha *= shapeConfig.skeletonOpacity;
 
-      const distinctRoles = ['lotus_petal', 'diamond_mandala', 'gate_3d', 'beads_3d', 'scallop_3d', 'arch_polygon'];
-      const twistSkew = shapeConfig.shapeTwistSkew ?? 0.20;
-      const layerScaleMod = shapeConfig.shapeLayerScaleMod ?? 0.15;
+      const distinctRoles = (dna && dna.ringOrder)
+        ? dna.ringOrder
+        : ['lotus_petal', 'diamond_mandala', 'gate_3d', 'beads_3d', 'scallop_3d', 'arch_polygon'];
+      const layerScaleMod = shapeConfig.shapeLayerScaleMod ?? 0.25;
 
-      for (let l = layers; l >= 1; l--) {
-        const ratio = l / layers;
-        const nonLinearRatio = Math.pow(ratio, 0.92 + layerScaleMod * 0.25);
-        const rOut = radius * (0.24 + nonLinearRatio * 0.76);
-        const rIn = radius * (0.24 + Math.pow(Math.max(0, (l - 1) / layers), 0.92 + layerScaleMod * 0.25) * 0.72);
+      for (let l = effectiveLayers; l >= 1; l--) {
+        const ratio = l / effectiveLayers;
+        const nonLinearRatio = Math.pow(ratio, 0.90 + layerScaleMod * 0.28);
+        const rOut = radius * (0.22 + nonLinearRatio * 0.78);
+        const rIn = radius * (0.22 + Math.pow(Math.max(0, (l - 1) / effectiveLayers), 0.90 + layerScaleMod * 0.28) * 0.74);
         const zElev = Math.max(0.1, Math.min(1.0, 0.25 + (1 - ratio) * 0.75));
         const dir = l % 2 === 0 ? 1 : -1;
 
@@ -755,7 +768,7 @@ class MandalaGenerator {
 
         ctx.save();
         ctx.translate(-zShift * 0.4, -zShift * 0.65);
-        ctx.rotate(rotation * dir * (0.55 + (layers - l) * 0.07) + l * twistSkew * 0.25);
+        ctx.rotate(rotation * dir * (0.55 + (effectiveLayers - l) * 0.07) + l * effectiveTwist * 0.28);
 
         let ringType = shapeConfig.skeletonStyle;
         if (shapeConfig.skeletonStyle === 'sacred_3d_temple' || shapeConfig.skeletonStyle === 'multi_mandala_mix') {
@@ -772,7 +785,7 @@ class MandalaGenerator {
           layerSym,
           rIn,
           rOut,
-          shapeConfig.petalCurvature * mappedParams.petalBloom,
+          effectiveCurvature,
           baseHex,
           accentHex,
           rimHex,
@@ -780,11 +793,11 @@ class MandalaGenerator {
           zElev,
           depth3D,
           radialProfile,
-          shapeConfig.shapeRadialModulation ?? 0.35,
-          shapeConfig
+          shapeConfig.shapeRadialModulation ?? 0.55,
+          activeShapeConfig
         );
 
-        if (adjustedShapeImg && (shapeConfig.shapeStampRepeat ?? 0) > 0.02 && l === layers) {
+        if (adjustedShapeImg && (shapeConfig.shapeStampRepeat ?? 0) > 0.02 && l === effectiveLayers) {
           this._drawShapeRingStamps(
             ctx,
             adjustedShapeImg,
@@ -800,7 +813,7 @@ class MandalaGenerator {
       }
       ctx.restore();
 
-      this._draw3DCenterTempleCore(ctx, radius * 0.22, mandalaPalette, rimHex, rotation, depth3D, shapeConfig);
+      this._draw3DCenterTempleCore(ctx, radius * 0.20, mandalaPalette, rimHex, rotation, depth3D, activeShapeConfig);
     }
 
     // 2. 중앙 기준 GitHub Shape 레이어
@@ -814,9 +827,9 @@ class MandalaGenerator {
       ctx.restore();
     }
 
-    // 3. 자모 필드 & 점 연결 중심 회전 & 오목/볼록 틀 재연결 (만다라 경계선·내부 색과 조화)
+    // 3. 자모 쉐이프 주력 렌더링
     if (includeJamo && plan && plan.jamoProfile) {
-      this._renderJamoSuite(ctx, radius, rotation, lyricData, plan.jamoProfile, shapeConfig, mandalaPalette, rimHex, depth3D);
+      this._renderJamoSuite(ctx, radius, rotation, lyricData, plan.jamoProfile, activeShapeConfig, mandalaPalette, rimHex, depth3D);
     }
 
     ctx.restore();
@@ -824,9 +837,9 @@ class MandalaGenerator {
 
   _renderJamoSuite(ctx, radius, rotation, lyricData, jamoProfile, shapeConfig, mandalaPalette, rimHex, depth3D) {
     const inc = shapeConfig.includeLayers || {};
-    const needWeb = inc.jamoPointWeb !== false && (shapeConfig.jamoConnectAlpha ?? 0.55) > 0.01;
-    const needFrame = inc.concaveFrame !== false && (shapeConfig.frameReconnectAlpha ?? 0.50) > 0.01;
-    const needGlyphs = inc.jamoGlyphs !== false && (shapeConfig.jamoWeight ?? 0.38) > 0.01;
+    const needWeb = inc.jamoPointWeb !== false && (shapeConfig.jamoConnectAlpha ?? 0.82) > 0.01;
+    const needFrame = inc.concaveFrame !== false && (shapeConfig.frameReconnectAlpha ?? 0.78) > 0.01;
+    const needGlyphs = inc.jamoGlyphs !== false && (shapeConfig.jamoWeight ?? 0.78) > 0.01;
 
     if (!needWeb && !needFrame && !needGlyphs) return;
 
@@ -847,10 +860,11 @@ class MandalaGenerator {
     if (!tokens.length) tokens = ['ㅇ', 'ㅁ', 'ㄹ', 'ㅅ'];
 
     const mainColor = rimHex || mandalaPalette[3] || '#f8fafc';
+    const fillPrimary = mandalaPalette[1] || '#2e6f95';
     const accentColor = mandalaPalette[2] || '#d97742';
     const count = shapeConfig.jamoCount;
     const innerR = radius * shapeConfig.jamoInnerHollow;
-    const outerR = radius * 1.02;
+    const outerR = radius * 0.96;
     const goldenAngle = 2.399963229728653;
 
     const seededRand = (idx) => {
@@ -867,7 +881,7 @@ class MandalaGenerator {
       const rNorm2 = seededRand(i + 101);
 
       let x = 0, y = 0, baseAngle = 0;
-      let sizeScale = isPrimaryFocus ? 1.12 : 0.9;
+      let sizeScale = isPrimaryFocus ? 1.18 : 0.95;
 
       if (shapeConfig.jamoLayout === 'orbit_constellation') {
         const orbitIdx = i % 2;
@@ -882,11 +896,11 @@ class MandalaGenerator {
         x = Math.cos(theta) * dist;
         y = Math.sin(theta) * dist;
         baseAngle = theta;
-        sizeScale *= (0.72 + (1 - t) * 0.45);
+        sizeScale *= (0.75 + (1 - t) * 0.45);
       } else if (shapeConfig.jamoLayout === 'asymmetric_drift') {
         const flowAngle = -0.45 + (rNorm - 0.5) * 0.8;
-        const spreadAlong = (t - 0.5) * outerR * 1.8;
-        const perpOffset = (rNorm2 - 0.5) * outerR * 1.0;
+        const spreadAlong = (t - 0.5) * outerR * 1.7;
+        const perpOffset = (rNorm2 - 0.5) * outerR * 0.95;
         x = Math.cos(flowAngle) * spreadAlong - Math.sin(flowAngle) * perpOffset;
         y = Math.sin(flowAngle) * spreadAlong + Math.cos(flowAngle) * perpOffset;
         const curDist = Math.hypot(x, y);
@@ -913,20 +927,20 @@ class MandalaGenerator {
         baseAngle = theta;
       }
 
-      const jitterMag = shapeConfig.jamoJitter * radius * 0.22;
+      const jitterMag = shapeConfig.jamoJitter * radius * 0.20;
       x += (rNorm - 0.5) * jitterMag;
       y += (rNorm2 - 0.5) * jitterMag;
 
-      const glyphSize = radius * 0.20 * shapeConfig.jamoScale * sizeScale;
+      const glyphSize = radius * 0.24 * shapeConfig.jamoScale * sizeScale;
       nodes.push({ i, token, isPrimaryFocus, x, y, baseAngle, rNorm, glyphSize });
     }
 
     if (needWeb && nodes.length >= 2) {
-      this._drawConnectedJamoMandala(ctx, nodes, rotation, shapeConfig, mainColor, accentColor, depth3D);
+      this._drawConnectedJamoMandala(ctx, nodes, rotation, shapeConfig, mainColor, fillPrimary, accentColor, depth3D);
     }
 
     if (needFrame && nodes.length >= 1) {
-      this._drawDeformedFrameMandala(ctx, nodes, rotation, shapeConfig, mainColor, accentColor, depth3D);
+      this._drawDeformedFrameMandala(ctx, nodes, rotation, shapeConfig, mainColor, fillPrimary, accentColor, depth3D);
     }
 
     if (needGlyphs) {
@@ -964,20 +978,21 @@ class MandalaGenerator {
     }
   }
 
-  _drawConnectedJamoMandala(ctx, nodes, rotation, shapeConfig, mainColor, accentColor, depth3D) {
-    const repeats = Math.max(1, shapeConfig.jamoRadialRepeat || 6);
+  _drawConnectedJamoMandala(ctx, nodes, rotation, shapeConfig, mainColor, fillPrimary, accentColor, depth3D) {
+    const repeats = Math.max(1, shapeConfig.jamoRadialRepeat || 8);
     const stepSkip = Math.max(1, shapeConfig.jamoConnectStep || 1);
     const connectMode = shapeConfig.jamoConnectMode || 'sequential_ring';
     const curveMode = shapeConfig.jamoConnectCurve || 'straight';
 
     ctx.save();
-    ctx.globalAlpha *= (shapeConfig.jamoConnectAlpha ?? 0.55);
-    ctx.strokeStyle = this._withAlpha(mainColor, 0.72);
-    ctx.lineWidth = Math.max(0.8, shapeConfig.jamoStrokeWidth * 0.85);
+    ctx.globalAlpha *= (shapeConfig.jamoConnectAlpha ?? 0.82);
 
     for (let rep = 0; rep < repeats; rep++) {
+      const repAngle = (rep / repeats) * Math.PI * 2 + rotation * 0.25;
+      const lf = Math.cos(repAngle + 0.8);
+
       ctx.save();
-      ctx.rotate((rep / repeats) * Math.PI * 2 + rotation * 0.25);
+      ctx.rotate(repAngle);
 
       ctx.beginPath();
       if (connectMode === 'center_spoke') {
@@ -986,6 +1001,9 @@ class MandalaGenerator {
           ctx.moveTo(0, 0);
           ctx.lineTo(n.x, n.y);
         }
+        ctx.strokeStyle = this._withAlpha(mainColor, 0.85);
+        ctx.lineWidth = Math.max(1.2, shapeConfig.jamoStrokeWidth * 1.05);
+        ctx.stroke();
       } else {
         const stride = connectMode === 'star_skip' ? Math.max(2, stepSkip + 1) : stepSkip;
         const pts = [];
@@ -998,21 +1016,29 @@ class MandalaGenerator {
             if (curveMode === 'smooth') {
               const mx = (prev.x + curr.x) / 2;
               const my = (prev.y + curr.y) / 2;
-              const bend = 12 * (depth3D + 0.2) * (i % 2 === 0 ? 1 : -1);
-              ctx.quadraticCurveTo(mx - (curr.y - prev.y) * 0.12 + bend * 0.2, my + (curr.x - prev.x) * 0.12, curr.x, curr.y);
+              const bend = 16 * (depth3D + 0.3) * (i % 2 === 0 ? 1 : -1);
+              ctx.quadraticCurveTo(mx - (curr.y - prev.y) * 0.14 + bend * 0.25, my + (curr.x - prev.x) * 0.14, curr.x, curr.y);
             } else {
               ctx.lineTo(curr.x, curr.y);
             }
           }
           ctx.closePath();
+
+          ctx.fillStyle = this._withAlpha(
+            this._shadeColor(rep % 2 === 0 ? fillPrimary : accentColor, lf * 18 * depth3D),
+            0.24
+          );
+          ctx.fill();
+          ctx.strokeStyle = this._withAlpha(mainColor, 0.85);
+          ctx.lineWidth = Math.max(1.2, shapeConfig.jamoStrokeWidth * 1.0);
+          ctx.stroke();
         }
       }
-      ctx.stroke();
 
-      ctx.fillStyle = this._withAlpha(accentColor, 0.85);
+      ctx.fillStyle = this._withAlpha(accentColor, 0.95);
       for (let i = 0; i < nodes.length; i++) {
         ctx.beginPath();
-        ctx.arc(nodes[i].x, nodes[i].y, 2.2, 0, Math.PI * 2);
+        ctx.arc(nodes[i].x, nodes[i].y, 3.0, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
@@ -1021,22 +1047,22 @@ class MandalaGenerator {
     ctx.restore();
   }
 
-  _drawDeformedFrameMandala(ctx, nodes, rotation, shapeConfig, mainColor, accentColor, depth3D) {
-    const repeats = Math.max(1, shapeConfig.jamoRadialRepeat || 6);
-    const deformVal = shapeConfig.frameConcaveConvex ?? 0.55;
+  _drawDeformedFrameMandala(ctx, nodes, rotation, shapeConfig, mainColor, fillPrimary, accentColor, depth3D) {
+    const repeats = Math.max(1, shapeConfig.jamoRadialRepeat || 8);
+    const deformVal = shapeConfig.frameConcaveConvex ?? 0.65;
     const deformMode = shapeConfig.frameDeformMode || 'mixed_wave';
     const reconnectMode = shapeConfig.frameReconnectMode || 'vertices_loop';
 
     const deformedFrames = nodes.map((nd, idx) => {
-      const half = nd.glyphSize * 0.62;
+      const half = nd.glyphSize * 0.66;
       let signedCurvature = (deformVal - 0.5) * 2.0;
-      if (deformMode === 'concave_pinch') signedCurvature = -Math.abs(deformVal * 1.4);
-      else if (deformMode === 'convex_bulge') signedCurvature = Math.abs(deformVal * 1.4);
+      if (deformMode === 'concave_pinch') signedCurvature = -Math.abs(deformVal * 1.45);
+      else if (deformMode === 'convex_bulge') signedCurvature = Math.abs(deformVal * 1.45);
       else if (deformMode === 'mixed_wave') {
-        signedCurvature = (idx % 2 === 0 ? 1 : -1) * (0.35 + deformVal * 0.9);
+        signedCurvature = (idx % 2 === 0 ? 1 : -1) * (0.40 + deformVal * 0.95);
       }
 
-      const bulge = signedCurvature * half * 0.55;
+      const bulge = signedCurvature * half * 0.58;
       const cTL = { x: nd.x - half * (1 - bulge * 0.15), y: nd.y - half * (1 - bulge * 0.15) };
       const cTR = { x: nd.x + half * (1 - bulge * 0.15), y: nd.y - half * (1 - bulge * 0.15) };
       const cBR = { x: nd.x + half * (1 - bulge * 0.15), y: nd.y + half * (1 - bulge * 0.15) };
@@ -1051,16 +1077,20 @@ class MandalaGenerator {
     });
 
     ctx.save();
-    ctx.globalAlpha *= (shapeConfig.frameReconnectAlpha ?? 0.50);
+    ctx.globalAlpha *= (shapeConfig.frameReconnectAlpha ?? 0.78);
 
     for (let rep = 0; rep < repeats; rep++) {
+      const repAngle = (rep / repeats) * Math.PI * 2 - rotation * 0.2;
+      const lf = Math.cos(repAngle + 0.8);
+
       ctx.save();
-      ctx.rotate((rep / repeats) * Math.PI * 2 - rotation * 0.2);
+      ctx.rotate(repAngle);
 
-      ctx.strokeStyle = this._withAlpha(accentColor, 0.68);
-      ctx.lineWidth = Math.max(0.8, shapeConfig.jamoStrokeWidth * 0.75);
+      ctx.strokeStyle = this._withAlpha(accentColor, 0.85);
+      ctx.lineWidth = Math.max(1.1, shapeConfig.jamoStrokeWidth * 0.95);
 
-      for (const fr of deformedFrames) {
+      for (let fIdx = 0; fIdx < deformedFrames.length; fIdx++) {
+        const fr = deformedFrames[fIdx];
         ctx.beginPath();
         ctx.moveTo(fr.cTL.x, fr.cTL.y);
         ctx.quadraticCurveTo(fr.mTop.x, fr.mTop.y, fr.cTR.x, fr.cTR.y);
@@ -1068,12 +1098,18 @@ class MandalaGenerator {
         ctx.quadraticCurveTo(fr.mBottom.x, fr.mBottom.y, fr.cBL.x, fr.cBL.y);
         ctx.quadraticCurveTo(fr.mLeft.x, fr.mLeft.y, fr.cTL.x, fr.cTL.y);
         ctx.closePath();
+
+        ctx.fillStyle = this._withAlpha(
+          this._shadeColor(fIdx % 2 === 0 ? fillPrimary : accentColor, lf * 20 * depth3D),
+          0.22
+        );
+        ctx.fill();
         ctx.stroke();
       }
 
       if (deformedFrames.length >= 2) {
-        ctx.strokeStyle = this._withAlpha(mainColor, 0.45 + depth3D * 0.2);
-        ctx.lineWidth = 0.9;
+        ctx.strokeStyle = this._withAlpha(mainColor, 0.72 + depth3D * 0.18);
+        ctx.lineWidth = 1.2;
         ctx.beginPath();
 
         for (let i = 0; i < deformedFrames.length; i++) {
@@ -1153,7 +1189,7 @@ class MandalaGenerator {
       ctx.save();
       if (shapeConfig.mandalaFillStyle !== 'wire_only') {
         ctx.fillStyle = this._shadeColor(baseHex, 14 * depth3D);
-        ctx.globalAlpha = shapeConfig.mandalaFillOpacity ?? 0.86;
+        ctx.globalAlpha = shapeConfig.mandalaFillOpacity ?? 0.88;
         ctx.fill('evenodd');
       }
       ctx.globalAlpha = shapeConfig.mandalaStrokeOpacity ?? 0.92;
@@ -1298,7 +1334,6 @@ class MandalaGenerator {
       return;
     }
 
-    // 기본: 다중 중첩 연꽃 꽃잎 (내부 방사형 그라디언트 채색 + 경계선 색)
     const spread = step * 0.46 * curve;
 
     for (let i = 0; i < symmetry; i++) {

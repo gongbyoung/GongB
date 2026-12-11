@@ -123,7 +123,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const setVal = (id, val) => { const el = document.getElementById(id); if (el && val !== undefined) el.value = val; };
     const setChk = (id, val) => { const el = document.getElementById(id); if (el && val !== undefined) el.checked = Boolean(val); };
 
-    // 만다라 전용 채색 UI 동기화
+    setChk('lyricAdaptiveMorphChk', shapeConfig.lyricAdaptiveMorph !== false);
     setVal('mandalaColorModeSelect', shapeConfig.mandalaColorMode);
     setVal('mandalaFillStyleSelect', shapeConfig.mandalaFillStyle);
     setVal('mandalaStrokeColorInput', shapeConfig.mandalaStrokeColor);
@@ -343,7 +343,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         if (lastSceneId !== sc.sceneId) {
           lastSceneId = sc.sceneId;
-          document.getElementById('previewTimeSpan').textContent = `${formatTime(sc.startTime)} ~ ${formatTime(sc.endTime)}`;
+          const dnaInfo = plan.sceneDNA ? ` (${plan.sceneDNA.dynamicSymmetry}각·${plan.sceneDNA.dynamicLayers}겹)` : '';
+          document.getElementById('previewTimeSpan').textContent = `${formatTime(sc.startTime)} ~ ${formatTime(sc.endTime)}${dnaInfo}`;
           document.getElementById('previewCurrentLyric').textContent = sc.lyricText;
           document.getElementById('previewConsonants').textContent = `${(sc.jamoProfile.orderedConsonants || []).join(', ')}`;
           document.getElementById('previewMatchedAsset').textContent =
@@ -409,7 +410,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   syncAllConfigToUI();
   playerRecorder.startRenderLoop();
 
-  // 만다라 전용 채색 이벤트 바인딩
   document.getElementById('mandalaColorPresetSelect').addEventListener('change', (e) => {
     const p = mandalaPresets[e.target.value];
     if (!p) return;
@@ -445,11 +445,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  // 전체 JSON 저장 / 불러오기
   const triggerFullJsonExport = () => {
     const pkg = promptBuilder.exportProjectPackage(
       {
-        version: '14.0',
+        version: '15.0',
         savedAt: new Date().toISOString(),
         resolution: shapeConfig.getCanvasDimensions(),
         title: document.getElementById('trackTitle').textContent,
@@ -474,7 +473,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     a.download = `mandala_full_preset_${Date.now()}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    document.getElementById('exportStatusText').textContent = '만다라 경계선·내부 채색·3D·가사 전체 JSON 저장 완료!';
+    document.getElementById('exportStatusText').textContent = '가사별 작품 설정·만다라 채색·3D·음악동조 전체 JSON 저장 완료!';
   };
 
   document.getElementById('exportJsonBtn').addEventListener('click', triggerFullJsonExport);
@@ -547,7 +546,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       syncAllConfigToUI();
       lastSceneId = '';
       document.getElementById('exportStatusText').textContent = 'JSON 전체 설정 및 장면 복원 완료!';
-      alert('JSON 파일의 모든 조정 수치와 만다라·배경 채색 옵션이 복원되었습니다.');
+      alert('JSON 파일의 모든 조정 수치와 가사·만다라 채색 옵션이 복원되었습니다.');
     } catch (err) {
       alert('유효한 JSON 프로젝트 파일이 아닙니다.');
     }
@@ -725,6 +724,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('subtitleModeSelect').addEventListener('change', e => shapeConfig.subtitleMode = e.target.value);
   document.getElementById('safeMarginZoneSelect').addEventListener('change', e => shapeConfig.safeMarginZone = e.target.value);
 
+  document.getElementById('lyricAdaptiveMorphChk').addEventListener('change', e => { shapeConfig.lyricAdaptiveMorph = e.target.checked; lastSceneId = ''; });
+  document.getElementById('showSafeZoneGuideChk').addEventListener('change', e => shapeConfig.showSafeZoneGuide = e.target.checked);
+
   document.getElementById('shapeMorphModeSelect').addEventListener('change', e => shapeConfig.shapeMorphMode = e.target.value);
   document.getElementById('neonColorModeSelect').addEventListener('change', e => shapeConfig.neonColorMode = e.target.value);
 
@@ -745,7 +747,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('shapeBlendModeSelect').addEventListener('change', e => shapeConfig.shapeBlendMode = e.target.value);
   document.getElementById('patternTileModeSelect').addEventListener('change', e => shapeConfig.patternTileMode = e.target.value);
   document.getElementById('skeletonStyleSelect').addEventListener('change', e => shapeConfig.skeletonStyle = e.target.value);
-  document.getElementById('showSafeZoneGuideChk').addEventListener('change', e => shapeConfig.showSafeZoneGuide = e.target.checked);
 
   document.querySelectorAll('#flowModePolicyGroup .seg-btn').forEach(btn => {
     btn.addEventListener('click', () => {
