@@ -203,6 +203,34 @@ function bindGlobalControls() {
   document.getElementById('globalBgColor')?.addEventListener('input', (e) => {
     store.setState({ bgColor: e.target.value });
   });
+
+  // 시네마틱 PostFX Pro 컨트롤 바인딩
+  const setPostFx = (key, val) => {
+    const prev = store.getState().postFX || {};
+    store.setState({ postFX: { ...prev, [key]: val } });
+  };
+
+  document.getElementById('pfxLut')?.addEventListener('change', (e) => setPostFx('lut', e.target.value));
+  document.getElementById('pfxLetterbox')?.addEventListener('change', (e) => setPostFx('letterbox', e.target.value));
+
+  [
+    ['pfxBloom', 'pfxBloomVal', 'bloom'],
+    ['pfxCam', 'pfxCamVal', 'cameraMotion'],
+    ['pfxRgb', 'pfxRgbVal', 'rgbSplit'],
+    ['pfxGrain', 'pfxGrainVal', 'filmGrain'],
+  ].forEach(([rangeId, numId, key]) => {
+    const rEl = document.getElementById(rangeId);
+    const nEl = document.getElementById(numId);
+    const update = (v) => {
+      const num = parseFloat(v);
+      if (Number.isNaN(num)) return;
+      if (rEl) rEl.value = num;
+      if (nEl) nEl.value = num;
+      setPostFx(key, num);
+    };
+    rEl?.addEventListener('input', (e) => update(e.target.value));
+    nEl?.addEventListener('change', (e) => update(e.target.value));
+  });
 }
 
 function bindPlaybar() {

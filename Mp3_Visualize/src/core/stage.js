@@ -101,6 +101,13 @@ class StageManager {
         const activeSeq = this._getActiveSequence(state.sequences, audio.currentTime);
         const activeSub = this._getActiveSubtitle(state.subtitles, audio.currentTime);
 
+        // 시퀀스 이미지 전환 순간 시네마틱 필름 플래시 디졸브 트리거
+        const seqId = activeSeq ? activeSeq.id : null;
+        if (this._lastActiveSeqId !== undefined && this._lastActiveSeqId !== seqId && seqId !== null) {
+          postFX.triggerSceneFlash(0.42);
+        }
+        this._lastActiveSeqId = seqId;
+
         const renderState = {
           width,
           height,
@@ -125,8 +132,8 @@ class StageManager {
           inst.render(this.ctx, { ...renderState, params });
         });
 
-        // 전역 시네마틱 블룸 & 비트 플래시 후처리
-        postFX.apply(this.ctx, this.canvas, audio, { bloom: 0.45 });
+        // 전역 시네마틱 PostFX Pro (카메라 펀치·블룸·RGB 색수차·LUT·필름그레인·레터박스)
+        postFX.apply(this.ctx, this.canvas, audio, state.postFX || {}, dt);
       }
 
       eventBus.emit('stage:frameRendered', { canvas: this.canvas, now });

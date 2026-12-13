@@ -8,12 +8,22 @@ import { eventBus } from './event-bus.js';
 const initialState = {
   // 현재 활성화된 베이스 렌더러 ID & 켜진 오버레이 ID 목록
   activeBaseMode: 'polar-reactor',
-  activeOverlays: ['lyric-overlay'],
+  activeOverlays: ['atmosphere-overlay', 'lyric-overlay'],
 
   // 글로벌 출력 & 오디오 설정
   aspectRatio: '16:9', // '16:9' (1920x1080) | '9:16' (1080x1920)
   audioGain: 1.5,
   bgColor: '#05070c',
+
+  // 시네마틱 PostFX Pro 전역 설정 (1억 뷰 MV 퀄리티)
+  postFX: {
+    lut: 'teal-orange',
+    bloom: 0.55,
+    cameraMotion: 0.65,
+    rgbSplit: 0.45,
+    filmGrain: 0.22,
+    letterbox: 'off',
+  },
 
   // 오디오 재생 상태
   audioLoaded: false,
