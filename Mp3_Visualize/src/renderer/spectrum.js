@@ -166,15 +166,34 @@ export class SpectrumRenderer extends BaseRenderer {
     ctx.shadowColor = `rgba(${rgb}, 1)`;
     ctx.beginPath();
 
-    for (let i = 0; i < totalPts; i++) {
+    let prevX = marginX;
+    let prevY = centerY + dir * (getAmpAt(halfCount - 1) * 190 * force);
+    ctx.moveTo(prevX, prevY);
+
+    for (let i = 1; i < totalPts; i++) {
       const symIdx = i < halfCount ? halfCount - 1 - i : i - halfCount;
       const amp = getAmpAt(symIdx);
       const x = marginX + i * stepX;
       const y = centerY + dir * (amp * 190 * force);
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
+      const midX = (prevX + x) * 0.5;
+      const midY = (prevY + y) * 0.5;
+      ctx.quadraticCurveTo(prevX, prevY, midX, midY);
+      prevX = x;
+      prevY = y;
     }
+    ctx.lineTo(prevX, prevY);
     ctx.stroke();
+
+    // 리본 내부 시네마틱 글로우 채우기
+    ctx.lineTo(marginX + usableW, centerY);
+    ctx.lineTo(marginX, centerY);
+    ctx.closePath();
+    const fillG = ctx.createLinearGradient(0, centerY, 0, centerY + dir * 190 * force);
+    fillG.addColorStop(0, `rgba(${rgb}, ${(alpha * 0.22).toFixed(3)})`);
+    fillG.addColorStop(1, `rgba(${rgb}, 0)`);
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = fillG;
+    ctx.fill();
     ctx.restore();
   }
 }

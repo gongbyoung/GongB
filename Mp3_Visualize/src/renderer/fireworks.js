@@ -391,10 +391,11 @@ export class FireworksRenderer extends BaseRenderer {
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, width, height);
 
-    if (sequence?.image && (params.bgOpacity ?? 0.35) > 0.01) {
+    const seqImg = sequence?.img || sequence?.image;
+    if (seqImg && (params.bgOpacity ?? 0.35) > 0.01) {
       ctx.save();
       ctx.globalAlpha = params.bgOpacity ?? 0.35;
-      this.drawImageFitted(ctx, sequence.image, width, height, 'cover', 1.02 + (audio?.bass || 0) * 0.02);
+      this.drawImageFitted(ctx, seqImg, width, height, 'cover', 1.02 + (audio?.bass || 0) * 0.02);
       ctx.restore();
     }
 

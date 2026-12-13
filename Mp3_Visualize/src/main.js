@@ -52,13 +52,15 @@ function bindAssetLoaders() {
         store.setState({ subtitles: nextMap[curBase] }, 'subtitles:updated');
         return { matchedCurrent: true, count: srtFiles.length };
       }
-      // 단일 SRT 수동 선택 시 이름이 달라도 현재 곡에 즉시 적용할 수 있도록 편의 매핑
-      if (srtFiles.length === 1) {
+      // 단일 곡만 로드된 상태(<= 1곡)에서 단일 SRT를 수동 선택한 경우에만 현재 곡에 예외 적용
+      if (srtFiles.length === 1 && (state.playlist?.length || 0) <= 1) {
         const singleSubs = nextMap[audioEngine.normalizeBaseName(srtFiles[0].name)] || [];
         nextMap[curBase] = singleSubs;
         store.setState({ srtMap: nextMap, subtitles: singleSubs }, 'subtitles:updated');
         return { matchedCurrent: true, count: 1 };
       }
+      // 여러 곡 플레이리스트에서는 이름이 맞지 않으면 현재 곡의 기존 자막을 비움 (오매칭 방지)
+      store.setState({ subtitles: [] }, 'subtitles:updated');
     }
     return { matchedCurrent: false, count: srtFiles.length };
   };

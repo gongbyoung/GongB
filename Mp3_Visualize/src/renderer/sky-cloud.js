@@ -365,7 +365,7 @@ export class SkyCloudRenderer extends BaseRenderer {
     this.timeAcc += dt * (0.028 * wind + this.smoothBass * 0.018 * (params.audioReact ?? 1.2));
 
     // 배경 시퀀스 이미지 업로드 (변경 시 1회)
-    const seqImg = sequence?.image || null;
+    const seqImg = sequence?.img || sequence?.image || null;
     if (seqImg && seqImg !== this.lastUploadedImg) {
       try {
         gl.activeTexture(gl.TEXTURE0);

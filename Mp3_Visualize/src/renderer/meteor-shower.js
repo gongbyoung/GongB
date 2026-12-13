@@ -122,10 +122,11 @@ export class MeteorShowerRenderer extends BaseRenderer {
     ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, width, height);
 
-    if (sequence?.image && (params.bgOpacity ?? 0.45) > 0.01) {
+    const seqImg = sequence?.img || sequence?.image;
+    if (seqImg && (params.bgOpacity ?? 0.45) > 0.01) {
       ctx.save();
       ctx.globalAlpha = params.bgOpacity ?? 0.45;
-      this.drawImageFitted(ctx, sequence.image, width, height, 'cover', 1.03 + bass * 0.02);
+      this.drawImageFitted(ctx, seqImg, width, height, 'cover', 1.03 + bass * 0.02);
       ctx.restore();
 
       const darkMask = ctx.createLinearGradient(0, 0, 0, height);
@@ -134,6 +135,17 @@ export class MeteorShowerRenderer extends BaseRenderer {
       ctx.fillStyle = darkMask;
       ctx.fillRect(0, 0, width, height);
     }
+
+    // 은은한 대각선 은하수 성운 띠 (공간 깊이감)
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const mw = ctx.createLinearGradient(0, height * 0.1, width, height * 0.85);
+    mw.addColorStop(0, 'rgba(0,0,0,0)');
+    mw.addColorStop(0.5, theme.inkMist);
+    mw.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = mw;
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
 
     // 2. 오디오 고음 반응 반짝이는 별빛
     ctx.save();

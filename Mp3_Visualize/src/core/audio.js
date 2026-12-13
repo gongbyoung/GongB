@@ -16,6 +16,8 @@ class AudioEngine {
     this.freqData = null;
     this.isConnected = false;
     this.objectUrl = null;
+    this._prevBass = 0;
+    this._beatCooldownUntil = 0;
 
     this._bindAudioEvents();
   }
@@ -38,7 +40,7 @@ class AudioEngine {
   }
 
   normalizeBaseName(fileName = '') {
-    return fileName.replace(/\.[^/.]+$/, '').trim().toLowerCase();
+    return fileName.normalize('NFC').replace(/\.[^/.]+$/, '').trim().toLowerCase();
   }
 
   _syncTrackSubtitles(fileName) {
@@ -327,16 +329,34 @@ class AudioEngine {
       bands24[i] = this._bandAvg(f1, f2, gain);
     }
 
+    const subBass = this._bandAvg(20, 60, gain);
+    const bass = this._bandAvg(60, 250, gain);
+    const mid = this._bandAvg(250, 4000, gain);
+    const treble = this._bandAvg(4000, 14000, gain);
+
+    // 실시간 Transient Beat (음악감독급 칼박자 킥/스네어 감지)
+    const nowSec = performance.now() / 1000;
+    const bassDelta = bass - (this._prevBass || 0);
+    this._prevBass = bass;
+    let isBeat = false;
+    if (bassDelta > 0.065 && bass > 0.36 && nowSec >= (this._beatCooldownUntil || 0)) {
+      isBeat = true;
+      this._beatCooldownUntil = nowSec + 0.14;
+    }
+
     return {
       currentTime,
       duration,
       volume,
-      subBass: this._bandAvg(20, 60, gain),
-      bass: this._bandAvg(60, 250, gain),
-      mid: this._bandAvg(250, 4000, gain),
-      treble: this._bandAvg(4000, 14000, gain),
+      subBass,
+      bass,
+      mid,
+      treble,
+      high: treble,
+      isBeat,
       bands24,
       raw: this.freqData,
+      frequencyData: this.freqData,
     };
   }
 }

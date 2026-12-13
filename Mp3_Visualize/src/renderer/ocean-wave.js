@@ -61,16 +61,34 @@ export class OceanWaveRenderer extends BaseRenderer {
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, width, height);
 
-    if (sequence?.image && (params.bgOpacity ?? 0.55) > 0.01) {
+    const seqImg = sequence?.img || sequence?.image;
+    if (seqImg && (params.bgOpacity ?? 0.55) > 0.01) {
       ctx.save();
       ctx.globalAlpha = params.bgOpacity ?? 0.55;
-      this.drawImageFitted(ctx, sequence.image, width, height, 'cover', 1.02 + bass * 0.02);
+      this.drawImageFitted(ctx, seqImg, width, height, 'cover', 1.02 + bass * 0.02);
       ctx.restore();
     }
 
     const colors = WAVE_PALETTES[params.palette] || WAVE_PALETTES.deepSea;
     const baseLineY = height * (params.baseYRatio ?? 0.62);
     const ampScale = params.waveHeight ?? 1.1;
+
+    // 달빛/태양 수면 반사 기둥 (시네마틱 윤슬)
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const refW = width * (0.14 + bass * 0.08);
+    const refGrad = ctx.createLinearGradient(0, baseLineY - 20, 0, height);
+    refGrad.addColorStop(0, this._hexAlpha(colors[4], 0.22 + high * 0.24));
+    refGrad.addColorStop(0.6, this._hexAlpha(colors[2], 0.08));
+    refGrad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = refGrad;
+    for (let s = 0; s < 14; s++) {
+      const sy = baseLineY + (s / 14) * (height - baseLineY);
+      const sw = refW * (0.35 + (s / 14) * 0.9) * (0.7 + 0.3 * Math.sin(this.timeAcc * 3.2 + s * 1.4));
+      const sx = width * 0.5 + Math.sin(this.timeAcc * 2.1 + s * 0.9) * 18 - sw * 0.5;
+      ctx.fillRect(sx, sy, sw, 3 + high * 3);
+    }
+    ctx.restore();
 
     // 6개 대역 에너지 스무딩
     for (let b = 0; b < 6; b++) {
