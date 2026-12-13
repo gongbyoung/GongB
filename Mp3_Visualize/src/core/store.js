@@ -25,7 +25,7 @@ const initialState = {
     letterbox: 'off',
   },
 
-  // 오디오 재생 상태
+  // 오디오 재생 상태 & 플레이리스트
   audioLoaded: false,
   audioName: '',
   isPlaying: false,
@@ -33,6 +33,9 @@ const initialState = {
   duration: 0,
   waveformPeaks: null,
   beatEvents: [], // [{ time, group (0:Low/Drum, 1:Bass, 2:Mid/Vocal, 3:High), lane, energy }]
+  playlist: [], // [{ id, name, baseName, file }]
+  currentTrackIndex: -1,
+  srtMap: {}, // { [normalizedBaseName]: parsedSubtitles }
 
   // 에셋 (커스텀 브러시, 커스텀 폰트, 자막)
   customBrushImg: null,

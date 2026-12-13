@@ -13,6 +13,7 @@ import { formatPlayTime } from './utils.js';
 export function initUI() {
   renderModeButtons();
   renderOverlayToggles();
+  renderPlaylist();
   renderModeControls(store.getState().activeBaseMode);
   bindGlobalControls();
   bindPlaybar();
@@ -21,10 +22,56 @@ export function initUI() {
     renderModeControls(state.activeBaseMode);
   });
 
+  eventBus.on('playlist:updated', () => renderPlaylist());
+  eventBus.on('audio:sourceChanged', () => renderPlaylist());
+
   // SRT 작업실에서 닫기 누르면 이전 비주얼 모드로 복귀
   eventBus.on('srtMaker:requestExit', () => {
     const firstBtn = document.querySelector('#baseModeList .sketch-btn');
     firstBtn?.click();
+  });
+}
+
+function renderPlaylist() {
+  const container = document.getElementById('playlistList');
+  if (!container) return;
+
+  const { playlist, currentTrackIndex, srtMap } = store.getState();
+  container.innerHTML = '';
+
+  if (!playlist || playlist.length === 0) {
+    container.innerHTML = '<div style="font-size:11px; color:#64748b; padding:4px 2px;">LOAD MP3로 여러 곡 &amp; SRT를 한 번에 불러오세요.</div>';
+    return;
+  }
+
+  playlist.forEach((trk, idx) => {
+    const hasSrt = Boolean(srtMap?.[trk.baseName]?.length);
+    const isActive = idx === currentTrackIndex;
+
+    const row = document.createElement('div');
+    row.style.cssText = `
+      display:flex; align-items:center; justify-content:space-between; gap:6px;
+      padding:6px 8px; margin-bottom:4px; border-radius:6px; cursor:pointer; font-size:11.5px;
+      background:${isActive ? 'rgba(0, 240, 255, 0.14)' : 'rgba(255, 255, 255, 0.04)'};
+      border:1px solid ${isActive ? 'rgba(0, 240, 255, 0.55)' : 'rgba(255, 255, 255, 0.08)'};
+      color:${isActive ? '#e0f2fe' : '#cbd5e1'};
+    `;
+    const title = document.createElement('span');
+    title.style.cssText = 'overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1;';
+    title.textContent = `${idx + 1}. ${trk.name}`;
+
+    const badge = document.createElement('span');
+    badge.style.cssText = `font-size:10px; padding:1px 5px; border-radius:4px; font-weight:700; ${
+      hasSrt ? 'background:rgba(16,185,129,0.22); color:#34d399;' : 'background:rgba(148,163,184,0.12); color:#64748b;'
+    }`;
+    badge.textContent = hasSrt ? 'SRT' : 'NO SRT';
+
+    row.appendChild(title);
+    row.appendChild(badge);
+    row.addEventListener('click', () => {
+      audioEngine.playTrackAt(idx, true);
+    });
+    container.appendChild(row);
   });
 }
 

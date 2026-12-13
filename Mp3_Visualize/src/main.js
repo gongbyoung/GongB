@@ -34,11 +34,50 @@ function bindAssetLoaders() {
   document.getElementById('btnLoadBrush')?.addEventListener('click', () => inputBrush?.click());
   document.getElementById('btnLoadFont')?.addEventListener('click', () => inputFont?.click());
 
+  const loadSrtFiles = async (srtFiles) => {
+    const nextMap = { ...(store.getState().srtMap || {}) };
+    for (const f of srtFiles) {
+      const text = await f.text();
+      const subs = parseSRT(text);
+      const base = audioEngine.normalizeBaseName(f.name);
+      nextMap[base] = subs;
+    }
+    store.setState({ srtMap: nextMap }, 'playlist:updated');
+
+    const state = store.getState();
+    const curName = state.audioName;
+    if (curName) {
+      const curBase = audioEngine.normalizeBaseName(curName);
+      if (nextMap[curBase]) {
+        store.setState({ subtitles: nextMap[curBase] }, 'subtitles:updated');
+        return { matchedCurrent: true, count: srtFiles.length };
+      }
+      // 단일 SRT 수동 선택 시 이름이 달라도 현재 곡에 즉시 적용할 수 있도록 편의 매핑
+      if (srtFiles.length === 1) {
+        const singleSubs = nextMap[audioEngine.normalizeBaseName(srtFiles[0].name)] || [];
+        nextMap[curBase] = singleSubs;
+        store.setState({ srtMap: nextMap, subtitles: singleSubs }, 'subtitles:updated');
+        return { matchedCurrent: true, count: 1 };
+      }
+    }
+    return { matchedCurrent: false, count: srtFiles.length };
+  };
+
   inputAudio?.addEventListener('change', async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    await audioEngine.loadFromFile(file);
-    showToast(`오디오 로드 완료: ${file.name}`);
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+
+    const srtFiles = files.filter((f) => /\.(srt|lrc|txt)$/i.test(f.name));
+    const audioFiles = files.filter((f) => !/\.(srt|lrc|txt)$/i.test(f.name));
+
+    if (srtFiles.length > 0) {
+      await loadSrtFiles(srtFiles);
+    }
+    if (audioFiles.length > 0) {
+      await audioEngine.setPlaylist(audioFiles);
+      showToast(`플레이리스트 ${audioFiles.length}곡 로드 완료${srtFiles.length ? ` (+SRT ${srtFiles.length}개)` : ''}`);
+    }
+    inputAudio.value = '';
   });
 
   inputImage?.addEventListener('change', (e) => {
@@ -47,16 +86,16 @@ function bindAssetLoaders() {
     }
   });
 
-  inputSRT?.addEventListener('change', (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const subs = parseSRT(ev.target.result);
-      store.setState({ subtitles: subs }, 'subtitles:updated');
-      showToast(`SRT 자막 ${subs.length}개 로드 완료`);
-    };
-    reader.readAsText(file, 'utf-8');
+  inputSRT?.addEventListener('change', async (e) => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    const res = await loadSrtFiles(files);
+    showToast(
+      res.count > 1
+        ? `SRT ${res.count}개 로드 완료 (곡명 일치 시 자동 적용)`
+        : `SRT 자막 로드 완료${res.matchedCurrent ? ' (현재 곡 적용됨)' : ''}`
+    );
+    inputSRT.value = '';
   });
 
   inputBrush?.addEventListener('change', (e) => {

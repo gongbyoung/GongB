@@ -25,10 +25,56 @@ class AudioEngine {
       store.setState({ duration: this.audioEl.duration || 0 }, 'audio:loaded');
     });
 
-    this.audioEl.addEventListener('ended', () => {
-      store.setState({ isPlaying: false }, 'audio:ended');
-      eventBus.emit('audio:playbackEnded');
+    this.audioEl.addEventListener('ended', async () => {
+      const state = store.getState();
+      const nextIdx = state.currentTrackIndex + 1;
+      if (state.playlist && nextIdx < state.playlist.length) {
+        await this.playTrackAt(nextIdx, true);
+      } else {
+        store.setState({ isPlaying: false }, 'audio:ended');
+        eventBus.emit('audio:playbackEnded');
+      }
     });
+  }
+
+  normalizeBaseName(fileName = '') {
+    return fileName.replace(/\.[^/.]+$/, '').trim().toLowerCase();
+  }
+
+  _syncTrackSubtitles(fileName) {
+    const base = this.normalizeBaseName(fileName);
+    const srtMap = store.getState().srtMap || {};
+    const matched = srtMap[base] || [];
+    store.setState({ subtitles: matched }, 'subtitles:updated');
+    return matched.length;
+  }
+
+  async setPlaylist(files) {
+    const tracks = Array.from(files).map((file, idx) => ({
+      id: `trk_${Date.now()}_${idx}`,
+      name: file.name,
+      baseName: this.normalizeBaseName(file.name),
+      file,
+    }));
+    store.setState({ playlist: tracks, currentTrackIndex: tracks.length > 0 ? 0 : -1 }, 'playlist:updated');
+    if (tracks.length > 0) {
+      await this.playTrackAt(0, false);
+    }
+    return tracks.length;
+  }
+
+  async playTrackAt(index, autoPlay = true) {
+    const state = store.getState();
+    const track = state.playlist?.[index];
+    if (!track) return false;
+
+    store.setState({ currentTrackIndex: index }, 'playlist:updated');
+    this._syncTrackSubtitles(track.name);
+    await this.loadFromFile(track.file);
+    if (autoPlay) {
+      await this.play();
+    }
+    return true;
   }
 
   _ensureContext() {
