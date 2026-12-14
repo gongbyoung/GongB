@@ -16,6 +16,24 @@ class StageManager {
     this.overlayInstances = new Map();
     this.rafId = null;
     this.lastTime = performance.now();
+
+    // 모드/시퀀스 전환 시 부드러운 크로스 디졸브(Fade In/Out)용 스냅샷 버퍼
+    this.transitionCanvas = document.createElement('canvas');
+    this.transitionCtx = this.transitionCanvas.getContext('2d');
+    this.transitionAlpha = 0;
+    this.transitionDuration = 0.85; // 0.85초 부드러운 전환
+  }
+
+  _startCrossfade(duration = 0.85) {
+    if (!this.canvas || this.canvas.width === 0 || this.canvas.height === 0) return;
+    if (this.transitionCanvas.width !== this.canvas.width || this.transitionCanvas.height !== this.canvas.height) {
+      this.transitionCanvas.width = this.canvas.width;
+      this.transitionCanvas.height = this.canvas.height;
+    }
+    this.transitionCtx.clearRect(0, 0, this.transitionCanvas.width, this.transitionCanvas.height);
+    this.transitionCtx.drawImage(this.canvas, 0, 0);
+    this.transitionAlpha = 1.0;
+    this.transitionDuration = duration;
   }
 
   init() {
@@ -48,8 +66,9 @@ class StageManager {
   }
 
   switchBaseMode(modeId) {
-    if (this.baseInstance && this.baseInstance.destroy) {
-      this.baseInstance.destroy();
+    if (this.baseInstance) {
+      this._startCrossfade(0.75);
+      if (this.baseInstance.destroy) this.baseInstance.destroy();
     }
     const RendererClass = getRendererById(modeId);
     if (!RendererClass) return;
@@ -101,10 +120,10 @@ class StageManager {
         const activeSeq = this._getActiveSequence(state.sequences, audio.currentTime);
         const activeSub = this._getActiveSubtitle(state.subtitles, audio.currentTime);
 
-        // 시퀀스 이미지 전환 순간 시네마틱 필름 플래시 디졸브 트리거
+        // 시퀀스 이미지 전환 순간 부드러운 크로스 디졸브(Fade In/Out) 트리거
         const seqId = activeSeq ? activeSeq.id : null;
         if (this._lastActiveSeqId !== undefined && this._lastActiveSeqId !== seqId && seqId !== null) {
-          postFX.triggerSceneFlash(0.42);
+          this._startCrossfade(0.95);
         }
         this._lastActiveSeqId = seqId;
 
@@ -134,6 +153,16 @@ class StageManager {
 
         // 전역 시네마틱 PostFX Pro (카메라 펀치·블룸·RGB 색수차·LUT·필름그레인·레터박스)
         postFX.apply(this.ctx, this.canvas, audio, state.postFX || {}, dt);
+
+        // 크로스 디졸브 전환 오버레이 (이전 장면이 서서히 페이드아웃되며 새 장면이 페이드인)
+        if (this.transitionAlpha > 0.005) {
+          this.ctx.save();
+          const smoothAlpha = this.transitionAlpha * this.transitionAlpha * (3 - 2 * this.transitionAlpha);
+          this.ctx.globalAlpha = Math.max(0, Math.min(1, smoothAlpha));
+          this.ctx.drawImage(this.transitionCanvas, 0, 0, width, height);
+          this.ctx.restore();
+          this.transitionAlpha = Math.max(0, this.transitionAlpha - dt / Math.max(0.2, this.transitionDuration));
+        }
       }
 
       eventBus.emit('stage:frameRendered', { canvas: this.canvas, now });

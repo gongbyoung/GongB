@@ -151,8 +151,13 @@ export class LyricOverlayRenderer extends BaseRenderer {
 
     const writeTotal = Math.min(1.6, subDur * 0.48);
     const perCharWindow = writeTotal / Math.max(1, chars.length);
+    const fadeInDur = Math.min(0.35, subDur * 0.25);
+    const fadeOutDur = Math.min(0.42, subDur * 0.30);
+    const enterAlpha = Math.max(0, Math.min(1, elapsed / Math.max(0.08, fadeInDur)));
     const timeLeft = subtitle.end - audio.currentTime;
-    const exitAlpha = timeLeft < 0.25 ? Math.max(0, timeLeft / 0.25) : 1;
+    const rawExit = timeLeft < fadeOutDur ? Math.max(0, timeLeft / Math.max(0.08, fadeOutDur)) : 1;
+    const exitAlpha = rawExit * rawExit * (3 - 2 * rawExit);
+    const lineFade = easeOutCubic(enterAlpha) * exitAlpha;
 
     ctx.save();
     ctx.font = `bold ${fontSize}px ${fontFamily}`;
@@ -187,7 +192,7 @@ export class LyricOverlayRenderer extends BaseRenderer {
       const displayStr = `${typedText}${cursorBlink}`;
 
       ctx.textAlign = 'center';
-      ctx.globalAlpha = exitAlpha;
+      ctx.globalAlpha = lineFade;
       ctx.shadowColor = `rgba(${rgb}, 0.85)`;
       ctx.shadowBlur = 18 + audio.bass * 18;
       ctx.strokeStyle = 'rgba(0, 0, 0, 0.78)';
@@ -244,13 +249,16 @@ export class LyricOverlayRenderer extends BaseRenderer {
     let cursorX = (width - totalW) / 2;
     const baseY = height * (params.yPosRatio ?? 0.80);
 
-    // 시네마틱 소프트 배너
+    // 시네마틱 소프트 배너 (등장/퇴장 함께 부드럽게 페이드)
+    ctx.save();
+    ctx.globalAlpha = lineFade;
     const bannerGrad = ctx.createLinearGradient(0, baseY - fontSize * 0.9, 0, baseY + fontSize * 0.9);
     bannerGrad.addColorStop(0, 'rgba(0,0,0,0)');
     bannerGrad.addColorStop(0.5, 'rgba(0,0,0,0.42)');
     bannerGrad.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = bannerGrad;
     ctx.fillRect(0, baseY - fontSize * 0.9, width, fontSize * 1.8);
+    ctx.restore();
 
     chars.forEach((ch, idx) => {
       const charStart = idx * perCharWindow * 0.72;

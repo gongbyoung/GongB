@@ -61,6 +61,9 @@ export class MatrixPadRenderer extends BaseRenderer {
     this.padLevels = new Float32Array(32);
     this.beatCounter = 0;
     this.activeShapeIndex = 0;
+    this.prevShape = null;
+    this.lastShape = null;
+    this.shapeBlend = 1.0;
     this.lastBeatCooldown = 0;
   }
 
@@ -117,7 +120,7 @@ export class MatrixPadRenderer extends BaseRenderer {
     const isBeat = audio?.isBeat || false;
     const freqData = audio?.frequencyData;
 
-    // 비트 전환 모드일 때 지정된 비트 수마다 32개 패드 전체 모양을 동일하게 변경
+    // 비트 전환 모드일 때 지정된 비트 수마다 32개 패드 전체 모양을 부드럽게 크로스페이드 전환
     const shapeMode = params.padShape || 'auto-all';
     let currentUnifiedShape = shapeMode;
     if (SHAPE_SETS[shapeMode]) {
@@ -132,6 +135,16 @@ export class MatrixPadRenderer extends BaseRenderer {
       }
       currentUnifiedShape = pool[this.activeShapeIndex % pool.length];
     }
+
+    if (this.lastShape && this.lastShape !== currentUnifiedShape) {
+      this.prevShape = this.lastShape;
+      this.shapeBlend = 0.0;
+    }
+    this.lastShape = currentUnifiedShape;
+    if (this.shapeBlend < 1.0) {
+      this.shapeBlend = Math.min(1.0, this.shapeBlend + dt / 0.55); // 0.55초 부드러운 전환
+    }
+    const smoothBlend = this.shapeBlend * this.shapeBlend * (3 - 2 * this.shapeBlend);
 
     // 1. 배경
     ctx.fillStyle = '#03060f';
@@ -183,26 +196,34 @@ export class MatrixPadRenderer extends BaseRenderer {
 
         const scale = 0.92 + level * 0.12;
 
-        ctx.save();
-        if (level > 0.08) {
-          ctx.shadowColor = `hsl(${hue}, 100%, 60%)`;
-          ctx.shadowBlur = level * 26 * glowPower;
-        }
+        const drawPadShape = (shapeName, alphaMult) => {
+          if (alphaMult <= 0.01) return;
+          ctx.save();
+          ctx.globalAlpha = alphaMult;
+          if (level > 0.08) {
+            ctx.shadowColor = `hsl(${hue}, 100%, 60%)`;
+            ctx.shadowBlur = level * 26 * glowPower;
+          }
 
-        // 32개 패드 모두 동일한 통일 무늬(currentUnifiedShape)로 렌더링
-        this._drawShapePath(ctx, currentUnifiedShape, cx, cy, padW * scale, padH * scale);
-        ctx.fillStyle = `hsla(${hue}, 95%, ${18 + level * 42}%, ${0.14 + level * 0.72})`;
-        ctx.fill();
-        ctx.lineWidth = 1.5 + level * 3.2;
-        ctx.strokeStyle = `hsla(${hue}, 100%, ${42 + level * 46}%, ${0.45 + level * 0.55})`;
-        ctx.stroke();
-
-        if (level > 0.25) {
-          this._drawShapePath(ctx, currentUnifiedShape, cx, cy, padW * scale * 0.52, padH * scale * 0.52);
-          ctx.fillStyle = `hsla(${hue}, 100%, 82%, ${(level - 0.2) * 0.55})`;
+          this._drawShapePath(ctx, shapeName, cx, cy, padW * scale, padH * scale);
+          ctx.fillStyle = `hsla(${hue}, 95%, ${18 + level * 42}%, ${0.14 + level * 0.72})`;
           ctx.fill();
+          ctx.lineWidth = 1.5 + level * 3.2;
+          ctx.strokeStyle = `hsla(${hue}, 100%, ${42 + level * 46}%, ${0.45 + level * 0.55})`;
+          ctx.stroke();
+
+          if (level > 0.25) {
+            this._drawShapePath(ctx, shapeName, cx, cy, padW * scale * 0.52, padH * scale * 0.52);
+            ctx.fillStyle = `hsla(${hue}, 100%, 82%, ${(level - 0.2) * 0.55})`;
+            ctx.fill();
+          }
+          ctx.restore();
+        };
+
+        if (smoothBlend < 0.99 && this.prevShape) {
+          drawPadShape(this.prevShape, 1 - smoothBlend);
         }
-        ctx.restore();
+        drawPadShape(currentUnifiedShape, smoothBlend);
       }
     }
   }
