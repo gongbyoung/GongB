@@ -1,16 +1,16 @@
 /**
  * [모듈 5] js/mandalaShapeConfig.js
  * 역할: PARAM_SCHEMA 및 가사별 고유 작품 변이(lyricAdaptiveMorph), 가사별 자동 조색(lyric_adaptive),
- *       자모 쉐이프 주력화 가중치, 레이어 토글, 전체 설정 직렬화/복원을 관리합니다.
+ *       부드러운 교차 페이드 전환 시간(transitionOverlapSec), 전체 설정 직렬화/복원을 관리합니다.
  */
 window.MandalaApp = window.MandalaApp || {};
 
 window.MandalaApp.PARAM_SCHEMA = [
-  // 전환 설정
-  { key: 'transitionOverlapSec', label: '전환 겹침 시간', el: 'transitionOverlapRange', valEl: 'transitionOverlapVal', type: 'float', default: 1.6 },
-  { key: 'flowSpeed', label: '전개 속도', el: 'flowSpeedRange', valEl: 'flowSpeedVal', type: 'float', default: 1.0 },
+  // 전환 설정 (부드러운 페이드 인·아웃 기본값 2.2초)
+  { key: 'transitionOverlapSec', label: '전환 겹침 시간', el: 'transitionOverlapRange', valEl: 'transitionOverlapVal', type: 'float', default: 2.2 },
+  { key: 'flowSpeed', label: '전개 속도', el: 'flowSpeedRange', valEl: 'flowSpeedVal', type: 'float', default: 0.85 },
   { key: 'spawnInterval', label: '파동 방출 간격', el: 'spawnIntervalRange', valEl: 'spawnIntervalVal', type: 'float', default: 0.9 },
-  { key: 'spiralTwist', label: '소용돌이 비틀림', el: 'spiralTwistRange', valEl: 'spiralTwistVal', type: 'float', default: 0.25 },
+  { key: 'spiralTwist', label: '소용돌이 비틀림', el: 'spiralTwistRange', valEl: 'spiralTwistVal', type: 'float', default: 0.12 },
 
   // 만다라 전용 경계선 & 내부 채색 파라미터
   { key: 'mandalaFillOpacity', label: '만다라 내부 채색 불투명도', el: 'mandalaFillOpacityRange', valEl: 'mandalaFillOpacityVal', type: 'percent', default: 0.88 },
@@ -45,10 +45,10 @@ window.MandalaApp.PARAM_SCHEMA = [
   { key: 'petalCurvature', label: '쉐이프 곡률', el: 'petalCurveRange', valEl: 'petalCurveVal', type: 'float', default: 0.65 },
   { key: 'safeMarginRatio', label: '안전 여백 비율', el: 'safeMarginRatioRange', valEl: 'safeMarginRatioVal', type: 'percent', default: 0.24 },
 
-  // 아티스트 자모 & 점 연결 & 오목/볼록 틀 변형 (주역 조형)
+  // 아티스트 자모 & 점 연결 & 오목/볼록 틀 변형
   { key: 'jamoDeformAmount', label: '자모 예술 변형률', el: 'jamoDeformRange', valEl: 'jamoDeformVal', type: 'percent', default: 0.65 },
   { key: 'jamoWeight', label: '자모 글리프 비중', el: 'jamoWeightRange', valEl: 'jamoWeightVal', type: 'percent', default: 0.78 },
-  { key: 'jamoSelfSpinSpeed', label: '자모 자체 회전', el: 'jamoSelfSpinRange', valEl: 'jamoSelfSpinVal', type: 'float', default: 0.65 },
+  { key: 'jamoSelfSpinSpeed', label: '자모 자체 회전', el: 'jamoSelfSpinRange', valEl: 'jamoSelfSpinVal', type: 'float', default: 0.45 },
   { key: 'jamoShadowBlur', label: '자모 그림자 깊이', el: 'jamoShadowBlurRange', valEl: 'jamoShadowBlurVal', type: 'int', default: 14 },
   { key: 'jamoStrokeWidth', label: '자모 획 굵기', el: 'jamoStrokeRange', valEl: 'jamoStrokeVal', type: 'float', default: 2.0 },
   { key: 'jamoDoubleOffset', label: '자모 이중선 오프셋', el: 'jamoDoubleOffsetRange', valEl: 'jamoDoubleOffsetVal', type: 'int', default: 5 },
@@ -66,7 +66,7 @@ window.MandalaApp.PARAM_SCHEMA = [
   // 네온 발광
   { key: 'neonGlowStrength', label: '네온 글로우 강도', el: 'neonGlowRange', valEl: 'neonGlowVal', type: 'percent', default: 0.42 },
   { key: 'neonCoreBoost', label: '네온 코어 광량', el: 'neonCoreRange', valEl: 'neonCoreVal', type: 'percent', default: 0.48 },
-  { key: 'neonPulseSpeed', label: '네온 펄스 속도', el: 'neonPulseRange', valEl: 'neonPulseVal', type: 'float', default: 1.2 },
+  { key: 'neonPulseSpeed', label: '네온 펄스 속도', el: 'neonPulseRange', valEl: 'neonPulseVal', type: 'float', default: 1.0 },
 
   // 수채화 · 유화 · 점묘화
   { key: 'watercolorBlur', label: '수채화 흐림', el: 'watercolorBlurRange', valEl: 'watercolorBlurVal', type: 'percent', default: 0.22 },
@@ -84,7 +84,7 @@ window.MandalaApp.PARAM_SCHEMA = [
 
 class MandalaShapeConfig {
   constructor() {
-    this.storageKey = 'mandala_studio_v15_lyric_artwork_preset';
+    this.storageKey = 'mandala_studio_v16_smooth_crossfade_preset';
     this.resetToDefaults();
     this.loadFromLocalStorage();
   }
@@ -194,7 +194,8 @@ class MandalaShapeConfig {
 
   updateColorInterpolation(plan, dt = 0.016) {
     if (!plan) return;
-    const rate = Math.min(1, dt * 2.8);
+    // 색상이 갑자기 확 변하지 않고 물감이 스며들듯 천천히 이행되도록 보간 계수 완화
+    const rate = Math.min(1, dt * 1.35);
 
     const targetBgStops = this.colorThemePreset === 'auto'
       ? plan.activeColorPreset.stops
