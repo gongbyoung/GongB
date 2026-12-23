@@ -95,3 +95,15 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
+
+window.__voyageDebug = () => ({
+  params: voyage.params,
+  uniforms: {
+    dayMix: voyage.seaMat?.uniforms?.uDayMix?.value,
+    waveScale: voyage.seaMat?.uniforms?.uWaveScale?.value,
+    rippleScale: voyage.seaMat?.uniforms?.uRippleScale?.value,
+    glitterScale: voyage.seaMat?.uniforms?.uGlitterScale?.value,
+    skyBlend: voyage.skyMat?.uniforms?.uSkyBlend?.value
+  }
+});
+
