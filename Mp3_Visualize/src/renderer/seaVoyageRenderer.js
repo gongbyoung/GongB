@@ -8,7 +8,10 @@ export class SeaVoyageRenderer {
     this.skyPaths = options.skyPaths || {
       day: './assets/sky/day_sunset.png',
       dusk: './assets/sky/dusk_horizon.png',
-      night: './assets/sky/night_moon.png'
+      night: './assets/sky/night_moon.png',
+      moonCrater: './assets/sky/moon_crater.webp',
+      dayMoon: './assets/sky/day_moon.png',
+      sunHorizon: './assets/sky/sun_horizon.jpg'
     };
 
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
@@ -24,13 +27,13 @@ export class SeaVoyageRenderer {
     this.camera.position.set(0, 5.8, 19);
 
     this.params = {
-      timeOfDay: 0.55,
-      waveScale: 0.35,
-      rippleScale: 1.5,
-      glitterScale: 1.2,
-      buoyancy: 0.0,
-      heelAngle: 0.0,
-      skyBlend: 0.35
+      timeOfDay: options.timeOfDay ?? 0.55,
+      waveScale: options.waveScale ?? 0.35,
+      rippleScale: options.rippleScale ?? 1.5,
+      glitterScale: options.glitterScale ?? 1.2,
+      buoyancy: options.buoyancy ?? 0.0,
+      heelAngle: options.heelAngle ?? 0.0,
+      skyBlend: options.skyBlend ?? 0.35
     };
 
     this.travelZ = 0;
@@ -61,12 +64,24 @@ export class SeaVoyageRenderer {
 
   _initSky() {
     const loader = new THREE.TextureLoader();
-    const loadTex = (p) => {
-      const t = loader.load(p);
-      t.wrapS = THREE.RepeatWrapping;
-      t.wrapT = THREE.ClampToEdgeWrapping;
-      t.colorSpace = THREE.SRGBColorSpace;
-      return t;
+    const loadTex = (p, fallbackPath = null, clampAll = false) => {
+      const tex = loader.load(
+        p,
+        undefined,
+        undefined,
+        () => {
+          if (fallbackPath) {
+            loader.load(fallbackPath, (fbTex) => {
+              tex.image = fbTex.image;
+              tex.needsUpdate = true;
+            });
+          }
+        }
+      );
+      tex.wrapS = clampAll ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
     };
 
     const skyGeo = new THREE.SphereGeometry(360, 64, 40);
@@ -79,7 +94,10 @@ export class SeaVoyageRenderer {
         uSkyBlend: { value: this.params.skyBlend },
         uTexDay: { value: loadTex(this.skyPaths.day) },
         uTexDusk: { value: loadTex(this.skyPaths.dusk) },
-        uTexNight: { value: loadTex(this.skyPaths.night) }
+        uTexNight: { value: loadTex(this.skyPaths.night) },
+        uTexMoonCrater: { value: loadTex(this.skyPaths.moonCrater, this.skyPaths.night, true) },
+        uTexDayMoon: { value: loadTex(this.skyPaths.dayMoon, this.skyPaths.dusk, true) },
+        uTexSunHorizon: { value: loadTex(this.skyPaths.sunHorizon, this.skyPaths.day, true) }
       },
       vertexShader: `
         varying vec3 vDir;
@@ -91,6 +109,7 @@ export class SeaVoyageRenderer {
       fragmentShader: `
         uniform float uTime, uDayMix, uSkyBlend;
         uniform sampler2D uTexDay, uTexDusk, uTexNight;
+        uniform sampler2D uTexMoonCrater, uTexDayMoon, uTexSunHorizon;
         varying vec3 vDir;
 
         float hash21(vec2 p) {
@@ -144,22 +163,45 @@ export class SeaVoyageRenderer {
             sky = mix(sky, cloudCol, cloudMask * 0.68);
           }
 
-          // 선택적 배경 사진 블렌딩 (수평선 띠 위주로만 약하게)
-          vec2 pUv = vec2(atan(d.x, -d.z) / 6.2831853 + 0.5, clamp(h * 1.6, 0.02, 0.98));
+          // 선택적 배경 사진 블렌딩 (skyBlend 슬라이더가 0~1 전체에서 명확히 반영)
+          vec2 pUv = vec2(atan(d.x, -d.z) / 6.2831853 + 0.5, clamp(h * 1.45, 0.02, 0.98));
           vec3 imgSky = mix(
             mix(texture2D(uTexNight, pUv).rgb, texture2D(uTexDay, pUv).rgb, uDayMix),
             texture2D(uTexDusk, pUv).rgb,
             duskW * 0.55
           );
-          sky = mix(sky, imgSky, uSkyBlend * 0.45 * smoothstep(0.0, 0.3, h));
+          sky = mix(sky, imgSky, clamp(uSkyBlend, 0.0, 1.0) * 0.72 * smoothstep(0.0, 0.45, h));
 
-          // 정중앙 상단 태양/달
+          // 정중앙 상단 달(moon_crater.webp / 낮·박명 day_moon.png) -> 석양 태양(sun_horizon.jpg + 부드러운 글로우)
           vec3 bodyDir = normalize(vec3(0.0, 0.24, -1.0));
+          vec3 bodyRight = normalize(cross(vec3(0.0, 1.0, 0.0), bodyDir));
+          vec3 bodyUp = normalize(cross(bodyDir, bodyRight));
           float ang = acos(clamp(dot(d, bodyDir), -1.0, 1.0));
-          float disc = smoothstep(0.068, 0.052, ang);
-          float halo = exp(-ang * 14.0) * 0.35;
-          vec3 bodyCol = mix(vec3(0.92, 0.96, 1.0), vec3(1.0, 0.92, 0.76), uDayMix);
-          sky += bodyCol * (disc * 1.15 + halo);
+          float discRadius = 0.072;
+          float discMask = smoothstep(discRadius, discRadius * 0.78, ang);
+
+          vec2 discUv = clamp(
+            vec2(dot(d, bodyRight), dot(d, bodyUp)) / (discRadius * 2.0) + 0.5,
+            0.0, 1.0
+          );
+
+          // 달 크레이터 질감 (밤 moon_crater.webp -> 낮/박명 day_moon.png)
+          vec3 moonNightTex = texture2D(uTexMoonCrater, discUv).rgb;
+          vec3 moonDayTex = texture2D(uTexDayMoon, discUv).rgb;
+          float craterContrast = smoothstep(0.15, 0.85, dot(moonNightTex, vec3(0.299, 0.587, 0.114)));
+          vec3 moonCol = mix(moonNightTex * mix(0.65, 1.25, craterContrast), moonDayTex * 0.95, smoothstep(0.25, 0.65, uDayMix));
+          float moonHalo = exp(-ang * 15.0) * 0.26 * (1.0 - smoothstep(0.55, 0.9, uDayMix));
+
+          // 태양 석양 수평선 톤 (sun_horizon.jpg + 부드러운 글로우)
+          vec3 sunTex = texture2D(uTexSunHorizon, discUv).rgb;
+          vec3 sunHorizonTone = mix(vec3(1.0, 0.56, 0.24), vec3(1.0, 0.86, 0.58), smoothstep(0.45, 0.95, uDayMix));
+          vec3 sunCol = mix(sunTex, sunHorizonTone, 0.45) * 1.18;
+          float sunSoftGlow = exp(-ang * 8.5) * 0.52 + exp(-ang * 2.8) * 0.22;
+
+          float sunMix = smoothstep(0.38, 0.72, uDayMix);
+          vec3 finalBody = mix(moonCol, sunCol, sunMix);
+          vec3 finalGlow = mix(vec3(0.75, 0.86, 1.0) * moonHalo, sunHorizonTone * sunSoftGlow, sunMix);
+          sky = mix(sky, finalBody, discMask * mix(0.95, 0.88, sunMix)) + finalGlow;
 
           // 밤하늘 별
           if (uDayMix < 0.62 && h > 0.08) {
@@ -287,18 +329,19 @@ export class SeaVoyageRenderer {
           vec3 sunTint = mix(vec3(0.82, 0.92, 1.0), vec3(1.0, 0.92, 0.78), uDayMix);
           col += sunTint * (specLine * 0.35 + microSpark * (1.4 + pathMask * 2.4)) * uGlitterScale * (0.7 + uTreble * 0.8);
 
-          // 배 뒤 V자 항적 포말 (wake foam)
-          float behind = smoothstep(1.5, -36.0, rel.y) * step(rel.y, 2.5);
-          float vSpread = 0.65 + max(0.0, -rel.y) * 0.19;
-          float vEdge = exp(-pow((abs(rel.x) - vSpread) * 1.35, 2.0));
-          float centerTrail = exp(-pow(rel.x * 0.85, 2.0)) * 0.55;
-          float foamNoise = noise2(rel * 1.1 + vec2(0.0, uTime * 2.2));
-          float wakeFoam = (vEdge + centerTrail) * behind * smoothstep(0.35, 0.78, foamNoise + uBass * 0.25);
+          // 선미 뒤(+Z 방향)로 자연스럽게 이어지는 V자 흰물결(wakeFoam)
+          float sternDist = rel.y; // +Z가 선미 뒤쪽
+          float behind = smoothstep(-0.2, 2.2, sternDist) * (1.0 - smoothstep(14.0, 38.0, sternDist));
+          float vSpread = 0.55 + max(0.0, sternDist) * 0.20;
+          float vEdge = exp(-pow((abs(rel.x) - vSpread) * 1.45, 2.0));
+          float centerTrail = exp(-pow(rel.x * 0.95, 2.0)) * 0.62 * (1.0 - smoothstep(6.0, 24.0, sternDist));
+          float foamNoise = noise2(rel * 1.05 - vec2(0.0, uTime * 2.1));
+          float wakeFoam = (vEdge * 0.85 + centerTrail) * behind * smoothstep(0.32, 0.76, foamNoise + uBass * 0.22);
 
-          // 파도 능선 거품
-          float crestFoam = smoothstep(0.55, 1.25, h0 + uBass * 0.28) * 0.32;
-          float totalFoam = clamp(wakeFoam * 0.92 + crestFoam, 0.0, 0.95);
-          col = mix(col, vec3(0.92, 0.96, 0.99), totalFoam);
+          // 잔잔한 파도 능선 거품 (과도하지 않게 절제)
+          float crestFoam = smoothstep(0.68, 1.32, h0 + uBass * 0.22) * 0.24;
+          float totalFoam = clamp(wakeFoam * 0.95 + crestFoam, 0.0, 0.92);
+          col = mix(col, vec3(0.93, 0.97, 1.0), totalFoam);
 
           float dist = length(cameraPosition - vWorldPos);
           float fogF = 1.0 - exp(-pow(dist * 0.004, 2.0));
@@ -310,7 +353,8 @@ export class SeaVoyageRenderer {
   }
 
   _initSprayParticles() {
-    this.sprayCount = 260;
+    // 배 위 물보라는 최소화하고 선미 수면 뒤쪽에만 미세한 물보라 유지
+    this.sprayCount = 48;
     const pos = new Float32Array(this.sprayCount * 3);
     this.sprayVel = new Float32Array(this.sprayCount * 3);
     this.sprayLife = new Float32Array(this.sprayCount);
@@ -323,9 +367,9 @@ export class SeaVoyageRenderer {
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     this.sprayMat = new THREE.PointsMaterial({
       color: 0xeef7ff,
-      size: 0.22,
+      size: 0.10,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.24,
       depthWrite: false
     });
     this.sprayPoints = new THREE.Points(geo, this.sprayMat);
@@ -334,13 +378,14 @@ export class SeaVoyageRenderer {
 
   _resetSpray(i, lifeInit = 0) {
     const side = Math.random() < 0.5 ? -1 : 1;
-    this.sprayPoints.geometry.attributes.position.array[i * 3] = this.shipX + side * (0.4 + Math.random() * 1.4);
-    this.sprayPoints.geometry.attributes.position.array[i * 3 + 1] = this.params.buoyancy + 0.2;
-    this.sprayPoints.geometry.attributes.position.array[i * 3 + 2] = this.shipZ - 1.5 + (Math.random() - 0.5) * 4.5;
+    // 선미 뒤 수면 근처(+Z)로 한정하여 배 위를 덮지 않도록 처리
+    this.sprayPoints.geometry.attributes.position.array[i * 3] = this.shipX + side * (0.25 + Math.random() * 0.85);
+    this.sprayPoints.geometry.attributes.position.array[i * 3 + 1] = this.sampleWaveHeight(this.shipX, this.shipZ) + 0.05;
+    this.sprayPoints.geometry.attributes.position.array[i * 3 + 2] = this.shipZ + 2.2 + Math.random() * 2.5;
 
-    this.sprayVel[i * 3] = side * (0.6 + Math.random() * 1.8);
-    this.sprayVel[i * 3 + 1] = 1.4 + Math.random() * 2.8;
-    this.sprayVel[i * 3 + 2] = 1.5 + Math.random() * 3.0;
+    this.sprayVel[i * 3] = side * (0.25 + Math.random() * 0.65);
+    this.sprayVel[i * 3 + 1] = 0.25 + Math.random() * 0.55;
+    this.sprayVel[i * 3 + 2] = 1.8 + Math.random() * 2.2;
     this.sprayLife[i] = lifeInit;
   }
 
@@ -367,13 +412,13 @@ export class SeaVoyageRenderer {
     });
   }
 
-  sampleWaveHeight(x, z) {
+  sampleWaveHeight(x, z, bass = 0) {
     const t = this.simTime;
     const s =
       Math.sin(x * 0.08 + z * 0.12 - t * 1.3) * 0.32 +
       Math.cos(x * 0.19 - z * 0.15 + t * 1.9) * 0.16 +
       Math.sin(z * 0.37 - t * 2.7) * 0.07;
-    return s * this.params.waveScale * 0.6;
+    return s * this.params.waveScale * (0.6 + bass * 0.9);
   }
 
   updateParams(next) {
@@ -384,6 +429,13 @@ export class SeaVoyageRenderer {
     this.seaMat.uniforms.uWaveScale.value = this.params.waveScale;
     this.seaMat.uniforms.uRippleScale.value = this.params.rippleScale;
     this.seaMat.uniforms.uGlitterScale.value = this.params.glitterScale;
+
+    // buoyancy·heelAngle 변경 시 즉시 선박 변환에도 반영되도록 상태 동기화
+    if (this.shipPivot) {
+      const baseH = this.sampleWaveHeight(this.shipX, this.shipZ, 0);
+      this.shipPivot.position.y = baseH + this.params.buoyancy - 0.55;
+      this.shipPivot.rotation.z = this.params.heelAngle;
+    }
 
     const fogCol = new THREE.Color().lerpColors(
       new THREE.Color(0x0c192b),
@@ -411,16 +463,15 @@ export class SeaVoyageRenderer {
     this.shipX = Math.sin(this.simTime * 0.55) * (0.65 + audio.mid * 1.1);
     this.shipZ = Math.cos(this.simTime * 0.42) * (0.45 + audio.bass * 0.9);
 
-    // 2. 파도 높이 샘플링 + 흘수선(buoyancy) 적용
-    const hCenter = this.sampleWaveHeight(this.shipX, this.shipZ);
-    const hAhead  = this.sampleWaveHeight(this.shipX, this.shipZ - 1.5);
-    const hSide   = this.sampleWaveHeight(this.shipX + 1.2, this.shipZ);
+    // 2. 파도 높이 샘플링 + 흘수선(buoyancy) + 기울기(heelAngle) + waveScale 반영
+    const hCenter = this.sampleWaveHeight(this.shipX, this.shipZ, audio.bass);
+    const hAhead  = this.sampleWaveHeight(this.shipX, this.shipZ - 1.5, audio.bass);
+    const hSide   = this.sampleWaveHeight(this.shipX + 1.2, this.shipZ, audio.bass);
 
     const wavePitch = Math.atan2(hAhead - hCenter, 1.5);
     const waveRoll  = Math.atan2(hSide - hCenter, 1.2);
 
     this.shipPivot.position.set(this.shipX, hCenter + this.params.buoyancy - 0.55, this.shipZ);
-    // 기울기 슬라이더가 좌우 양방향 모두 반영되도록 부호 정리
     this.shipPivot.rotation.set(
       wavePitch + Math.sin(this.simTime * 0.8) * 0.03,
       Math.sin(this.simTime * 0.35) * 0.06,
@@ -429,30 +480,32 @@ export class SeaVoyageRenderer {
 
     this.lantern.position.set(this.shipX, this.shipPivot.position.y + 2.2, this.shipZ + 0.5);
 
-    // 3. 바다·하늘 셰이더 업데이트
+    // 3. 바다·하늘 셰이더 업데이트 (waveScale, skyBlend 누락 없이 매 프레임 동기화)
     this.seaMat.uniforms.uTime.value = this.simTime;
     this.seaMat.uniforms.uBass.value = audio.bass;
     this.seaMat.uniforms.uMid.value = audio.mid;
     this.seaMat.uniforms.uTreble.value = audio.treble;
+    this.seaMat.uniforms.uWaveScale.value = this.params.waveScale;
     this.seaMat.uniforms.uShipPos.value.set(this.shipX, this.shipZ);
     this.skyMat.uniforms.uTime.value = this.simTime;
+    this.skyMat.uniforms.uSkyBlend.value = this.params.skyBlend;
 
-    // 4. 물보라 파티클 업데이트
+    // 4. 선미 물보라 파티클 업데이트 (최소화)
     const pArr = this.sprayPoints.geometry.attributes.position.array;
-    const burst = 0.4 + audio.bass * 1.8 + audio.treble * 1.1;
+    const burst = 0.25 + audio.bass * 0.75 + audio.treble * 0.45;
     for (let i = 0; i < this.sprayCount; i++) {
-      this.sprayLife[i] += dt * (0.85 + burst * 0.5);
+      this.sprayLife[i] += dt * (0.9 + burst * 0.4);
       pArr[i * 3]     += this.sprayVel[i * 3] * dt * burst;
       pArr[i * 3 + 1] += this.sprayVel[i * 3 + 1] * dt * burst;
       pArr[i * 3 + 2] += this.sprayVel[i * 3 + 2] * dt * burst;
-      this.sprayVel[i * 3 + 1] -= 5.2 * dt;
+      this.sprayVel[i * 3 + 1] -= 3.6 * dt;
 
-      if (this.sprayLife[i] > 1.0 || pArr[i * 3 + 1] < hCenter - 0.6) {
+      if (this.sprayLife[i] > 1.0 || pArr[i * 3 + 1] < hCenter - 0.3) {
         this._resetSpray(i, 0);
       }
     }
     this.sprayPoints.geometry.attributes.position.needsUpdate = true;
-    this.sprayMat.size = 0.16 + audio.treble * 0.25;
+    this.sprayMat.size = 0.08 + audio.treble * 0.08;
 
     // 5. 카메라 추종
     this.camera.position.x = THREE.MathUtils.lerp(this.camera.position.x, this.shipX * 0.45, 0.08);
