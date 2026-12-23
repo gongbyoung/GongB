@@ -14,39 +14,48 @@ export class SeaVoyageRenderer {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.04;
+    this.renderer.toneMappingExposure = 1.02;
 
     this.scene = new THREE.Scene();
-    this.fog = new THREE.FogExp2(0x091321, 0.0042);
+    this.fog = new THREE.FogExp2(0x1b334d, 0.0038);
     this.scene.fog = this.fog;
 
-    this.camera = new THREE.PerspectiveCamera(46, 16 / 9, 0.5, 700);
-    this.camera.position.set(0, 5.6, 18.5);
+    this.camera = new THREE.PerspectiveCamera(46, 16 / 9, 0.5, 750);
+    this.camera.position.set(0, 5.8, 19);
 
     this.params = {
-      timeOfDay: 0.2,
-      waveScale: 0.3,
-      glitterScale: 1.25,
-      buoyancy: 1.45,
-      skyBlend: 0.25
+      timeOfDay: 0.55,
+      waveScale: 0.35,
+      rippleScale: 1.5,
+      glitterScale: 1.2,
+      buoyancy: 0.0,
+      heelAngle: 0.0,
+      skyBlend: 0.35
     };
+
     this.travelZ = 0;
+    this.simTime = 0;
+    this.shipX = 0;
+    this.shipZ = 0;
 
     this.shipPivot = new THREE.Group();
+    this.shipModelRoot = new THREE.Group();
+    this.shipPivot.add(this.shipModelRoot);
     this.scene.add(this.shipPivot);
 
     this._initLights();
     this._initSky();
     this._initSea();
+    this._initSprayParticles();
     this._loadShip();
   }
 
   _initLights() {
-    this.hemi = new THREE.HemisphereLight(0x8ec5fc, 0x071320, 0.9);
-    this.sunLight = new THREE.DirectionalLight(0xfff0d4, 2.0);
-    this.sunLight.position.set(0, 42, -140);
-    this.lantern = new THREE.PointLight(0xffa94d, 2.2, 20, 1.5);
-    this.lantern.position.set(0, 2.6, 0.4);
+    this.hemi = new THREE.HemisphereLight(0x9ec8f0, 0x0b1a2a, 1.0);
+    this.sunLight = new THREE.DirectionalLight(0xfff2d6, 2.3);
+    this.sunLight.position.set(0, 46, -140);
+    this.lantern = new THREE.PointLight(0xffae52, 1.5, 18, 1.5);
+    this.lantern.position.set(0, 2.4, 0.5);
     this.scene.add(this.hemi, this.sunLight, this.lantern);
   }
 
@@ -60,7 +69,7 @@ export class SeaVoyageRenderer {
       return t;
     };
 
-    const skyGeo = new THREE.SphereGeometry(340, 64, 40);
+    const skyGeo = new THREE.SphereGeometry(360, 64, 40);
     this.skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
@@ -85,41 +94,79 @@ export class SeaVoyageRenderer {
         varying vec3 vDir;
 
         float hash21(vec2 p) {
-          p = fract(p * vec2(234.34, 435.345));
-          p += dot(p, p + 34.23);
+          p = fract(p * vec2(123.34, 456.21));
+          p += dot(p, p + 45.32);
           return fract(p.x * p.y);
+        }
+
+        float noise2(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          float a = hash21(i);
+          float b = hash21(i + vec2(1.0, 0.0));
+          float c = hash21(i + vec2(0.0, 1.0));
+          float d = hash21(i + vec2(1.0, 1.0));
+          return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+        }
+
+        float fbmCloud(vec2 p) {
+          float v = 0.0;
+          float a = 0.5;
+          mat2 m = mat2(0.8, -0.6, 0.6, 0.8);
+          for (int i = 0; i < 5; i++) {
+            v += a * noise2(p);
+            p = m * p * 2.03 + vec2(13.1, 7.7);
+            a *= 0.5;
+          }
+          return v;
         }
 
         void main() {
           vec3 d = normalize(vDir);
           float h = clamp(d.y, 0.0, 1.0);
-          vec3 nightC = mix(vec3(0.04, 0.08, 0.16), vec3(0.01, 0.02, 0.05), pow(h, 0.7));
-          vec3 duskC  = mix(vec3(0.45, 0.24, 0.22), vec3(0.07, 0.11, 0.22), pow(h, 0.65));
-          vec3 dayC   = mix(vec3(0.55, 0.74, 0.89), vec3(0.15, 0.40, 0.70), pow(h, 0.55));
-          float duskW = 1.0 - abs(uDayMix - 0.5) * 2.0;
-          vec3 sky = mix(mix(nightC, dayC, uDayMix), duskC, duskW * 0.6);
 
-          vec2 uv = vec2(atan(d.x, -d.z) / 6.2831853 + 0.5, clamp(h * 1.35, 0.02, 0.98));
+          vec3 nightC = mix(vec3(0.05, 0.09, 0.18), vec3(0.01, 0.02, 0.05), pow(h, 0.7));
+          vec3 duskC  = mix(vec3(0.55, 0.28, 0.24), vec3(0.08, 0.12, 0.24), pow(h, 0.65));
+          vec3 dayC   = mix(vec3(0.56, 0.74, 0.88), vec3(0.18, 0.43, 0.70), pow(h, 0.55));
+          float duskW = 1.0 - abs(uDayMix - 0.5) * 2.0;
+          vec3 sky = mix(mix(nightC, dayC, uDayMix), duskC, duskW * 0.65);
+
+          // 절차적 구름 레이어 (원근 투영 기반)
+          if (d.y > 0.01) {
+            vec2 cUv = d.xz / (d.y + 0.18) * 1.35 + vec2(uTime * 0.012, -uTime * 0.008);
+            float c1 = fbmCloud(cUv);
+            float c2 = fbmCloud(cUv * 2.3 - vec2(uTime * 0.02, 0.0));
+            float cloudMask = smoothstep(0.52, 0.82, c1 * 0.75 + c2 * 0.25) * smoothstep(0.01, 0.22, d.y);
+            vec3 cloudLight = mix(vec3(0.22, 0.28, 0.38), vec3(0.96, 0.97, 0.99), uDayMix);
+            vec3 cloudShade = mix(vec3(0.06, 0.09, 0.16), vec3(0.45, 0.57, 0.70), uDayMix);
+            vec3 cloudCol = mix(cloudShade, cloudLight, smoothstep(0.45, 0.85, c2));
+            sky = mix(sky, cloudCol, cloudMask * 0.68);
+          }
+
+          // 선택적 배경 사진 블렌딩 (수평선 띠 위주로만 약하게)
+          vec2 pUv = vec2(atan(d.x, -d.z) / 6.2831853 + 0.5, clamp(h * 1.6, 0.02, 0.98));
           vec3 imgSky = mix(
-            mix(texture2D(uTexNight, uv).rgb, texture2D(uTexDay, uv).rgb, uDayMix),
-            texture2D(uTexDusk, uv).rgb,
+            mix(texture2D(uTexNight, pUv).rgb, texture2D(uTexDay, pUv).rgb, uDayMix),
+            texture2D(uTexDusk, pUv).rgb,
             duskW * 0.55
           );
-          sky = mix(sky, imgSky, uSkyBlend * smoothstep(0.02, 0.35, h));
+          sky = mix(sky, imgSky, uSkyBlend * 0.45 * smoothstep(0.0, 0.3, h));
 
-          vec3 bodyDir = normalize(vec3(0.0, 0.23, -1.0));
+          // 정중앙 상단 태양/달
+          vec3 bodyDir = normalize(vec3(0.0, 0.24, -1.0));
           float ang = acos(clamp(dot(d, bodyDir), -1.0, 1.0));
-          float disc = smoothstep(0.072, 0.054, ang);
-          float halo = exp(-ang * 16.0) * 0.42;
-          vec3 bodyCol = mix(vec3(0.9, 0.95, 1.0), vec3(1.0, 0.9, 0.72), uDayMix);
-          sky += bodyCol * (disc * 1.2 + halo);
+          float disc = smoothstep(0.068, 0.052, ang);
+          float halo = exp(-ang * 14.0) * 0.35;
+          vec3 bodyCol = mix(vec3(0.92, 0.96, 1.0), vec3(1.0, 0.92, 0.76), uDayMix);
+          sky += bodyCol * (disc * 1.15 + halo);
 
-          if (uDayMix < 0.65 && h > 0.06) {
-            vec2 g = floor(d.xz / (h + 0.38) * 240.0);
+          // 밤하늘 별
+          if (uDayMix < 0.62 && h > 0.08) {
+            vec2 g = floor(d.xz / (h + 0.42) * 230.0);
             float r = hash21(g);
-            float tw = 0.6 + 0.4 * sin(uTime * 2.2 + r * 30.0);
-            float st = step(0.9945, r) * tw * (1.0 - uDayMix / 0.65);
-            sky += vec3(st * 0.85);
+            float tw = 0.6 + 0.4 * sin(uTime * 2.1 + r * 30.0);
+            sky += vec3(step(0.995, r) * tw * (1.0 - uDayMix / 0.62) * 0.8);
           }
 
           gl_FragColor = vec4(sky, 1.0);
@@ -130,7 +177,7 @@ export class SeaVoyageRenderer {
   }
 
   _initSea() {
-    const geo = new THREE.PlaneGeometry(460, 460, 240, 240);
+    const geo = new THREE.PlaneGeometry(460, 460, 220, 220);
     geo.rotateX(-Math.PI / 2);
 
     this.seaMat = new THREE.ShaderMaterial({
@@ -141,8 +188,10 @@ export class SeaVoyageRenderer {
         uTreble: { value: 0 },
         uDayMix: { value: this.params.timeOfDay },
         uWaveScale: { value: this.params.waveScale },
+        uRippleScale: { value: this.params.rippleScale },
         uGlitterScale: { value: this.params.glitterScale },
-        uFogColor: { value: new THREE.Color(0x091321) }
+        uShipPos: { value: new THREE.Vector2(0, 0) },
+        uFogColor: { value: new THREE.Color(0x1b334d) }
       },
       vertexShader: `
         uniform float uTime, uBass, uWaveScale;
@@ -151,16 +200,15 @@ export class SeaVoyageRenderer {
 
         float swell(vec2 p, float t) {
           float s = 0.0;
-          s += sin(p.x * 0.07 + p.y * 0.11 - t * 1.2) * 0.35;
-          s += cos(p.x * 0.17 - p.y * 0.13 + t * 1.7) * 0.18;
-          s += sin(p.y * 0.34 - t * 2.4) * 0.08;
+          s += sin(p.x * 0.08 + p.y * 0.12 - t * 1.3) * 0.32;
+          s += cos(p.x * 0.19 - p.y * 0.15 + t * 1.9) * 0.16;
+          s += sin(p.y * 0.37 - t * 2.7) * 0.07;
           return s;
         }
 
         void main() {
           vec3 p = position;
-          float amp = uWaveScale * (0.55 + uBass * 0.65);
-          float h = swell(p.xz, uTime) * amp;
+          float h = swell(p.xz, uTime) * uWaveScale * (0.6 + uBass * 0.9);
           p.y += h;
           vSwell = h;
           vec4 wp = modelMatrix * vec4(p, 1.0);
@@ -169,66 +217,131 @@ export class SeaVoyageRenderer {
         }
       `,
       fragmentShader: `
-        uniform float uTime, uBass, uMid, uTreble, uDayMix, uWaveScale, uGlitterScale;
+        uniform float uTime, uBass, uMid, uTreble, uDayMix, uWaveScale, uRippleScale, uGlitterScale;
+        uniform vec2 uShipPos;
         uniform vec3 uFogColor;
         varying vec3 vWorldPos;
         varying float vSwell;
 
-        float waveField(vec2 p, float t) {
+        float hash21(vec2 p) {
+          p = fract(p * vec2(127.1, 311.7));
+          p += dot(p, p + 34.5);
+          return fract(p.x * p.y);
+        }
+
+        float noise2(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+            mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),
+            f.y
+          );
+        }
+
+        float rippleField(vec2 p, float t) {
           mat2 rot = mat2(0.8, -0.6, 0.6, 0.8);
-          float f = 0.0;
-          float a = 0.5;
+          float h = 0.0;
+          float a = 0.55;
           vec2 q = p;
-          for (int i = 0; i < 5; i++) {
-            q += vec2(sin(q.y * 0.7 + t * 1.1), cos(q.x * 0.7 - t * 1.3)) * 0.35;
-            f += sin(q.x * 1.6 + q.y * 1.2 - t * (1.8 + float(i) * 0.55)) * a;
-            q = rot * q * 1.58;
-            a *= 0.56;
+          for (int i = 0; i < 6; i++) {
+            float n = noise2(q * 1.4 + vec2(t * 0.9, -t * 1.2));
+            h += (sin(q.x * 2.1 + q.y * 1.7 - t * (2.0 + float(i) * 0.6) + n * 2.4)) * a;
+            q = rot * q * 1.65;
+            a *= 0.54;
           }
-          return f;
+          return h;
         }
 
         void main() {
-          vec2 p = vWorldPos.xz * 0.38;
-          float e = 0.08;
-          float h0 = waveField(p, uTime);
-          float hx = waveField(p + vec2(e, 0.0), uTime);
-          float hz = waveField(p + vec2(0.0, e), uTime);
-          float nAmp = (0.28 + uWaveScale * 0.45) * (0.85 + uMid * 0.35);
-          vec3 n = normalize(vec3((h0 - hx) * nAmp * 6.0, 1.0, (h0 - hz) * nAmp * 6.0));
+          vec2 rel = vWorldPos.xz - uShipPos;
+          vec2 p = rel * 0.42;
+          float e = 0.09;
+          float h0 = rippleField(p, uTime);
+          float hx = rippleField(p + vec2(e, 0.0), uTime);
+          float hz = rippleField(p + vec2(0.0, e), uTime);
+
+          float rAmp = (0.35 + uWaveScale * 0.5) * uRippleScale * (0.85 + uMid * 0.45);
+          vec3 n = normalize(vec3((h0 - hx) * rAmp * 6.5, 1.0, (h0 - hz) * rAmp * 6.5));
 
           vec3 vDir = normalize(cameraPosition - vWorldPos);
-          vec3 lDir = normalize(vec3(0.0, 0.28, -1.0));
+          vec3 lDir = normalize(vec3(0.0, 0.30, -1.0));
           vec3 hDir = normalize(lDir + vDir);
 
-          vec3 deepNight = vec3(0.015, 0.05, 0.11);
-          vec3 deepDay   = vec3(0.03, 0.21, 0.34);
-          vec3 col = mix(deepNight, deepDay, uDayMix);
+          // 잉크 톤을 피하기 위해 깊은 수색 + 미세 노이즈 변조
+          float texVar = noise2(rel * 0.14 + vec2(0.0, -uTime * 0.45));
+          vec3 nightDeep = vec3(0.012, 0.045, 0.095) * (0.85 + texVar * 0.35);
+          vec3 dayDeep   = vec3(0.018, 0.14, 0.24) * (0.85 + texVar * 0.35);
+          vec3 col = mix(nightDeep, dayDeep, uDayMix);
 
-          float fresnel = pow(1.0 - max(dot(n, vDir), 0.0), 3.2);
-          vec3 refl = mix(vec3(0.07, 0.15, 0.26), vec3(0.55, 0.78, 0.95), uDayMix);
-          col = mix(col, refl, fresnel * 0.55);
+          // 프레넬 반사 (과도한 하늘색 덮기 억제)
+          float fresnel = pow(1.0 - max(dot(n, vDir), 0.0), 4.2);
+          vec3 refl = mix(vec3(0.06, 0.14, 0.24), vec3(0.32, 0.52, 0.68), uDayMix);
+          col = mix(col, refl, fresnel * 0.36);
 
-          // 띠 형태로 흐르는 윤슬 (격자 점 제거)
-          float pathMask = exp(-pow(vWorldPos.x * 0.085, 2.0));
-          float specBand = pow(max(dot(n, hDir), 0.0), 42.0);
-          float microRib = pow(max(dot(n, hDir), 0.0), 190.0) * (0.55 + 0.45 * sin(vWorldPos.z * 2.6 + uTime * 5.0));
-          vec3 sunTint = mix(vec3(0.84, 0.92, 1.0), vec3(1.0, 0.90, 0.72), uDayMix);
-          col += sunTint * (specBand * 0.55 + microRib * (1.2 + pathMask * 2.2)) * uGlitterScale * (0.8 + uTreble * 0.6);
+          // 자잘한 윤슬 (수면 경로 중심)
+          float pathMask = exp(-pow(rel.x * 0.09, 2.0));
+          float specLine = pow(max(dot(n, hDir), 0.0), 70.0);
+          float microSpark = pow(max(dot(n, hDir), 0.0), 260.0) * noise2(rel * 2.2 + uTime * 3.5);
+          vec3 sunTint = mix(vec3(0.82, 0.92, 1.0), vec3(1.0, 0.92, 0.78), uDayMix);
+          col += sunTint * (specLine * 0.35 + microSpark * (1.4 + pathMask * 2.4)) * uGlitterScale * (0.7 + uTreble * 0.8);
 
-          // 파도 능선 및 뱃머리 뒤 거품
-          float crestFoam = smoothstep(0.42, 1.05, h0 + uBass * 0.18);
-          float wakeDist = abs(vWorldPos.x) + max(0.0, vWorldPos.z) * 0.22;
-          float wakeFoam = smoothstep(4.2, 0.3, wakeDist) * step(-24.0, vWorldPos.z) * step(vWorldPos.z, 3.0) * (0.45 + 0.55 * sin(vWorldPos.z * 3.0 + uTime * 6.0));
-          col = mix(col, vec3(0.86, 0.93, 0.98), clamp((crestFoam * 0.35 + wakeFoam * 0.28) * (0.4 + uDayMix * 0.6), 0.0, 0.65));
+          // 배 뒤 V자 항적 포말 (wake foam)
+          float behind = smoothstep(1.5, -36.0, rel.y) * step(rel.y, 2.5);
+          float vSpread = 0.65 + max(0.0, -rel.y) * 0.19;
+          float vEdge = exp(-pow((abs(rel.x) - vSpread) * 1.35, 2.0));
+          float centerTrail = exp(-pow(rel.x * 0.85, 2.0)) * 0.55;
+          float foamNoise = noise2(rel * 1.1 + vec2(0.0, uTime * 2.2));
+          float wakeFoam = (vEdge + centerTrail) * behind * smoothstep(0.35, 0.78, foamNoise + uBass * 0.25);
+
+          // 파도 능선 거품
+          float crestFoam = smoothstep(0.55, 1.25, h0 + uBass * 0.28) * 0.32;
+          float totalFoam = clamp(wakeFoam * 0.92 + crestFoam, 0.0, 0.95);
+          col = mix(col, vec3(0.92, 0.96, 0.99), totalFoam);
 
           float dist = length(cameraPosition - vWorldPos);
-          float fogF = 1.0 - exp(-pow(dist * 0.0044, 2.0));
+          float fogF = 1.0 - exp(-pow(dist * 0.004, 2.0));
           gl_FragColor = vec4(mix(col, uFogColor, clamp(fogF, 0.0, 1.0)), 1.0);
         }
       `
     });
     this.scene.add(new THREE.Mesh(geo, this.seaMat));
+  }
+
+  _initSprayParticles() {
+    this.sprayCount = 260;
+    const pos = new Float32Array(this.sprayCount * 3);
+    this.sprayVel = new Float32Array(this.sprayCount * 3);
+    this.sprayLife = new Float32Array(this.sprayCount);
+
+    for (let i = 0; i < this.sprayCount; i++) {
+      this._resetSpray(i, Math.random());
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    this.sprayMat = new THREE.PointsMaterial({
+      color: 0xeef7ff,
+      size: 0.22,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false
+    });
+    this.sprayPoints = new THREE.Points(geo, this.sprayMat);
+    this.scene.add(this.sprayPoints);
+  }
+
+  _resetSpray(i, lifeInit = 0) {
+    const side = Math.random() < 0.5 ? -1 : 1;
+    this.sprayPoints.geometry.attributes.position.array[i * 3] = this.shipX + side * (0.4 + Math.random() * 1.4);
+    this.sprayPoints.geometry.attributes.position.array[i * 3 + 1] = this.params.buoyancy + 0.2;
+    this.sprayPoints.geometry.attributes.position.array[i * 3 + 2] = this.shipZ - 1.5 + (Math.random() - 0.5) * 4.5;
+
+    this.sprayVel[i * 3] = side * (0.6 + Math.random() * 1.8);
+    this.sprayVel[i * 3 + 1] = 1.4 + Math.random() * 2.8;
+    this.sprayVel[i * 3 + 2] = 1.5 + Math.random() * 3.0;
+    this.sprayLife[i] = lifeInit;
   }
 
   _loadShip() {
@@ -238,15 +351,29 @@ export class SeaVoyageRenderer {
         if (obj.isMesh) {
           const isSail = /sail|object_6|object_7/i.test(obj.name);
           obj.material = new THREE.MeshStandardMaterial({
-            color: isSail ? 0xf3f5f8 : 0x26201b,
+            color: isSail ? 0xf5f7fa : 0x2a231d,
             roughness: isSail ? 0.82 : 0.48,
             metalness: 0.06
           });
         }
       });
+
+      // 바운딩 박스 기준 흘수선(바닥 기준) 보정
+      const box = new THREE.Box3().setFromObject(model);
+      model.position.y -= box.min.y;
       model.scale.setScalar(1.2);
-      this.shipPivot.add(model);
+      this.shipModelRoot.clear();
+      this.shipModelRoot.add(model);
     });
+  }
+
+  sampleWaveHeight(x, z) {
+    const t = this.simTime;
+    const s =
+      Math.sin(x * 0.08 + z * 0.12 - t * 1.3) * 0.32 +
+      Math.cos(x * 0.19 - z * 0.15 + t * 1.9) * 0.16 +
+      Math.sin(z * 0.37 - t * 2.7) * 0.07;
+    return s * this.params.waveScale * 0.6;
   }
 
   updateParams(next) {
@@ -255,17 +382,18 @@ export class SeaVoyageRenderer {
     this.skyMat.uniforms.uSkyBlend.value = this.params.skyBlend;
     this.seaMat.uniforms.uDayMix.value = this.params.timeOfDay;
     this.seaMat.uniforms.uWaveScale.value = this.params.waveScale;
+    this.seaMat.uniforms.uRippleScale.value = this.params.rippleScale;
     this.seaMat.uniforms.uGlitterScale.value = this.params.glitterScale;
 
     const fogCol = new THREE.Color().lerpColors(
-      new THREE.Color(0x070e1a),
-      new THREE.Color(0x4b6e8e),
+      new THREE.Color(0x0c192b),
+      new THREE.Color(0x6d93b3),
       this.params.timeOfDay
     );
     this.fog.color.copy(fogCol);
     this.seaMat.uniforms.uFogColor.value.copy(fogCol);
-    this.sunLight.intensity = 0.45 + this.params.timeOfDay * 2.2;
-    this.lantern.intensity = (1.0 - this.params.timeOfDay) * 2.5;
+    this.sunLight.intensity = 0.5 + this.params.timeOfDay * 2.1;
+    this.lantern.intensity = (1.0 - this.params.timeOfDay) * 2.2;
   }
 
   resize(w, h) {
@@ -275,19 +403,60 @@ export class SeaVoyageRenderer {
   }
 
   render(dt, audio) {
-    this.travelZ += (4.0 + audio.bass * 10) * dt;
-    this.seaMat.uniforms.uTime.value = this.travelZ * 0.25;
+    const energy = audio.bass * 0.6 + audio.mid * 0.4;
+    this.simTime += dt * (0.85 + energy * 1.35);
+    this.travelZ += (4.0 + audio.bass * 10.0) * dt;
+
+    // 1. 음악 분석 기반 배의 좌우·앞뒤 이동
+    this.shipX = Math.sin(this.simTime * 0.55) * (0.65 + audio.mid * 1.1);
+    this.shipZ = Math.cos(this.simTime * 0.42) * (0.45 + audio.bass * 0.9);
+
+    // 2. 파도 높이 샘플링 + 흘수선(buoyancy) 적용
+    const hCenter = this.sampleWaveHeight(this.shipX, this.shipZ);
+    const hAhead  = this.sampleWaveHeight(this.shipX, this.shipZ - 1.5);
+    const hSide   = this.sampleWaveHeight(this.shipX + 1.2, this.shipZ);
+
+    const wavePitch = Math.atan2(hAhead - hCenter, 1.5);
+    const waveRoll  = Math.atan2(hSide - hCenter, 1.2);
+
+    this.shipPivot.position.set(this.shipX, hCenter + this.params.buoyancy - 0.55, this.shipZ);
+    // 기울기 슬라이더가 좌우 양방향 모두 반영되도록 부호 정리
+    this.shipPivot.rotation.set(
+      wavePitch + Math.sin(this.simTime * 0.8) * 0.03,
+      Math.sin(this.simTime * 0.35) * 0.06,
+      this.params.heelAngle + waveRoll * 0.6 + Math.sin(this.simTime * 1.1) * (0.03 + audio.mid * 0.06)
+    );
+
+    this.lantern.position.set(this.shipX, this.shipPivot.position.y + 2.2, this.shipZ + 0.5);
+
+    // 3. 바다·하늘 셰이더 업데이트
+    this.seaMat.uniforms.uTime.value = this.simTime;
     this.seaMat.uniforms.uBass.value = audio.bass;
     this.seaMat.uniforms.uMid.value = audio.mid;
     this.seaMat.uniforms.uTreble.value = audio.treble;
-    this.skyMat.uniforms.uTime.value = this.travelZ * 0.06;
+    this.seaMat.uniforms.uShipPos.value.set(this.shipX, this.shipZ);
+    this.skyMat.uniforms.uTime.value = this.simTime;
 
-    const bobY = this.params.buoyancy + Math.sin(this.travelZ * 0.18) * (0.12 + audio.bass * 0.16);
-    const heelZ = -0.14 + Math.sin(this.travelZ * 0.12) * 0.03 - audio.mid * 0.04;
-    this.shipPivot.position.set(0, bobY, 0);
-    this.shipPivot.rotation.set(0.02, 0, heelZ);
+    // 4. 물보라 파티클 업데이트
+    const pArr = this.sprayPoints.geometry.attributes.position.array;
+    const burst = 0.4 + audio.bass * 1.8 + audio.treble * 1.1;
+    for (let i = 0; i < this.sprayCount; i++) {
+      this.sprayLife[i] += dt * (0.85 + burst * 0.5);
+      pArr[i * 3]     += this.sprayVel[i * 3] * dt * burst;
+      pArr[i * 3 + 1] += this.sprayVel[i * 3 + 1] * dt * burst;
+      pArr[i * 3 + 2] += this.sprayVel[i * 3 + 2] * dt * burst;
+      this.sprayVel[i * 3 + 1] -= 5.2 * dt;
 
-    this.camera.lookAt(0, bobY + 2.3, -18);
+      if (this.sprayLife[i] > 1.0 || pArr[i * 3 + 1] < hCenter - 0.6) {
+        this._resetSpray(i, 0);
+      }
+    }
+    this.sprayPoints.geometry.attributes.position.needsUpdate = true;
+    this.sprayMat.size = 0.16 + audio.treble * 0.25;
+
+    // 5. 카메라 추종
+    this.camera.position.x = THREE.MathUtils.lerp(this.camera.position.x, this.shipX * 0.45, 0.08);
+    this.camera.lookAt(this.shipX * 0.35, this.shipPivot.position.y + 2.3, -18);
     this.renderer.render(this.scene, this.camera);
   }
 }
