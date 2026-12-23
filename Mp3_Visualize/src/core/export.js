@@ -52,6 +52,8 @@ class ExportManager {
     }
 
     this.isRecording = true;
+    const rawFps = Number(store.getState().exportFps) || 24;
+    this.fps = Math.min(30, Math.max(12, rawFps));
     store.setState({ isRecording: true }, 'export:started');
     this._updateRecButton(true);
 
@@ -122,7 +124,8 @@ class ExportManager {
 
       const timestampUs = Math.round((this.frameCount / this.fps) * 1_000_000);
       const frame = new window.VideoFrame(c, { timestamp: timestampUs, duration: frameDurationUs });
-      this.videoEncoder.encode(frame, { keyFrame: this.frameCount % 60 === 0 });
+      const kfInterval = Math.max(12, Math.round(this.fps * 2));
+      this.videoEncoder.encode(frame, { keyFrame: this.frameCount % kfInterval === 0 });
       frame.close();
       this.frameCount++;
     });

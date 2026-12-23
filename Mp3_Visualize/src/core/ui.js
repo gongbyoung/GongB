@@ -234,6 +234,12 @@ function bindGlobalControls() {
     });
   });
 
+  // 영상 녹화 FPS (12 ~ 30fps)
+  document.getElementById('globalExportFps')?.addEventListener('change', (e) => {
+    const fps = Math.min(30, Math.max(12, parseInt(e.target.value, 10) || 24));
+    store.setState({ exportFps: fps });
+  });
+
   // 오디오 감도(Gain)
   const gainRange = document.getElementById('globalGain');
   const gainVal = document.getElementById('globalGainVal');

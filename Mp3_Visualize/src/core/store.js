@@ -12,6 +12,7 @@ const initialState = {
 
   // 글로벌 출력 & 오디오 설정
   aspectRatio: '16:9', // '16:9' (1920x1080) | '9:16' (1080x1920)
+  exportFps: 24, // 12 ~ 30 fps
   audioGain: 1.5,
   bgColor: '#05070c',
 
