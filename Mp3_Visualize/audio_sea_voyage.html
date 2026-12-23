@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Audio Reactive Sea Voyage — Codevember Style</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    background: #04070d;
+    color: #e6f0ff;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+    user-select: none;
+  }
+  #stage-wrap {
+    width: 100%; height: 100%;
+    display: flex; align-items: center; justify-content: center;
+    background: #020408;
+  }
+  canvas {
+    display: block;
+    box-shadow: 0 0 40px rgba(0, 180, 255, 0.12);
+  }
+  #hud {
+    position: fixed; top: 16px; left: 16px; z-index: 10;
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    background: rgba(6, 12, 22, 0.72);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(100, 190, 255, 0.25);
+    padding: 10px 14px; border-radius: 10px;
+  }
+  .btn, label.btn {
+    background: rgba(20, 42, 72, 0.85);
+    color: #d8eeff;
+    border: 1px solid rgba(110, 200, 255, 0.35);
+    padding: 6px 12px; border-radius: 6px;
+    font-size: 12px; font-weight: 600; cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .btn:hover, label.btn:hover { background: rgba(45, 95, 160, 0.9); }
+  .btn.active { background: #1c7ed6; border-color: #74c0fc; color: #fff; }
+  .btn.rec { border-color: #ff6b6b; color: #ffc9c9; }
+  .btn.rec.recording { background: #e03131; color: #fff; animation: pulse 1s infinite; }
+  input[type="file"] { display: none; }
+  .slider-box {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 11px; color: #9ec5e8; margin-left: 4px;
+  }
+  input[type="range"] { width: 75px; accent-color: #3bc9db; }
+  #track-info {
+    position: fixed; bottom: 16px; left: 16px; z-index: 10;
+    font-size: 12px; color: rgba(180, 215, 255, 0.75);
+    letter-spacing: 0.04em;
+  }
+  #toggle-ui {
+    position: fixed; top: 16px; right: 16px; z-index: 11;
+  }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+</style>
+</head>
+<body>
+
+<div id="hud">
+  <label class="btn" for="audio-file">🎵 음원 열기</label>
+  <input id="audio-file" type="file" accept="audio/*" />
+  <button id="btn-play" class="btn">▶ 재생 / 일시정지</button>
+  <button id="btn-demo" class="btn">🌊 내장 비트 데모</button>
+  <button id="btn-ratio" class="btn">비율: 16:9</button>
+  <button id="btn-style" class="btn">테마: 심해 네온</button>
+  <button id="btn-rec" class="btn rec">● 녹화</button>
+  <div class="slider-box">
+    <span>감도</span>
+    <input id="sens" type="range" min="0.4" max="2.5" step="0.1" value="1.3" />
+  </div>
+</div>
+
+<button id="toggle-ui" class="btn">UI 숨김 (H)</button>
+<div id="track-info">마우스 드래그: 시점 회전 | 휠: 줌 | 음원을 불러오거나 [내장 비트 데모]를 눌러 항해를 시작하세요.</div>
+
+<div id="stage-wrap">
+  <canvas id="c"></canvas>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.170.0/build/three.module.js"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+const scene = new THREE.Scene();
+const fog = new THREE.FogExp2(0x040812, 0.011);
+scene.fog = fog;
+
+const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 400);
+camera.position.set(0, 5.5, 16);
+
+// --- 비율 및 리사이즈 ---
+let aspectMode = '16:9'; // '16:9' | '9:16' | 'FULL'
+function updateSize() {
+  const wrap = document.getElementById('stage-wrap');
+  const w = wrap.clientWidth;
+  const h = wrap.clientHeight;
+  let targetW = w, targetH = h;
+  if (aspectMode === '16:9') {
+    if (w / h > 16 / 9) { targetH = h; targetW = h * (16 / 9); }
+    else { targetW = w; targetH = w * (9 / 16); }
+  } else if (aspectMode === '9:16') {
+    if (w / h > 9 / 16) { targetH = h; targetW = h * (9 / 16); }
+    else { targetW = w; targetH = w * (16 / 9); }
+  }
+  renderer.setSize(targetW, targetH, false);
+  camera.aspect = targetW / targetH;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', updateSize);
+updateSize();
+
+// --- 테마 프리셋 ---
+const themes = [
+  { name: '심해 네온', bg: 0x040812, fog: 0x040812, seaFill: 0x07172b, seaWire: 0x1ee3cf, sun: 0x38bdf8, ship: 0xe0f2fe },
+  { name: '석양 항해', bg: 0x140812, fog: 0x180a14, seaFill: 0x1f0c1d, seaWire: 0xff7b54, sun: 0xffb26b, ship: 0xfff3e2 },
+  { name: '모노 잉크', bg: 0x08090b, fog: 0x08090b, seaFill: 0x101216, seaWire: 0xcbd5e1, sun: 0xf8fafc, ship: 0xffffff }
+];
+let themeIdx = 0;
+
+// --- 바다 메쉬 (기하학 로우폴리 + 와이어프레임 이중 레이어) ---
+const SEA_W = 160, SEA_D = 180, SEG_X = 72, SEG_Z = 84;
+const seaGeo = new THREE.PlaneGeometry(SEA_W, SEA_D, SEG_X, SEG_Z);
+seaGeo.rotateX(-Math.PI / 2);
+const basePos = Float32Array.from(seaGeo.attributes.position.array);
+
+const seaFillMat = new THREE.MeshStandardMaterial({
+  color: themes[0].seaFill,
+  roughness: 0.35,
+  metalness: 0.65,
+  flatShading: true
+});
+const seaWireMat = new THREE.MeshBasicMaterial({
+  color: themes[0].seaWire,
+  wireframe: true,
+  transparent: true,
+  opacity: 0.42
+});
+
+const seaMesh = new THREE.Mesh(seaGeo, seaFillMat);
+const seaWire = new THREE.Mesh(seaGeo, seaWireMat);
+seaWire.position.y = 0.03;
+scene.add(seaMesh, seaWire);
+
+// --- 항해선 (미니멀 기하학 보트 + 돛 + 오디오 링) ---
+const shipGroup = new THREE.Group();
+scene.add(shipGroup);
+
+const hullGeo = new THREE.ConeGeometry(1.1, 4.2, 4);
+hullGeo.rotateX(Math.PI / 2);
+hullGeo.scale(1.1, 0.55, 1);
+const hullMat = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, flatShading: true, roughness: 0.3 });
+const hull = new THREE.Mesh(hullGeo, hullMat);
+shipGroup.add(hull);
+
+const hullWire = new THREE.LineSegments(
+  new THREE.EdgesGeometry(hullGeo),
+  new THREE.LineBasicMaterial({ color: 0x38bdf8 })
+);
+shipGroup.add(hullWire);
+
+const sailGeo = new THREE.BufferGeometry();
+sailGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
+  0, 0.3, -0.4,
+  0, 3.4, 0.2,
+  0, 0.6, 1.5
+]), 3));
+sailGeo.computeVertexNormals();
+const sailMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc, side: THREE.DoubleSide, transparent: true, opacity: 0.78 });
+const sail = new THREE.Mesh(sailGeo, sailMat);
+shipGroup.add(sail);
+
+// --- 수평선 태양 / 오디오 코어 ---
+const sunGroup = new THREE.Group();
+sunGroup.position.set(0, 14, -85);
+scene.add(sunGroup);
+
+const sunCore = new THREE.Mesh(
+  new THREE.IcosahedronGeometry(9, 1),
+  new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.65 })
+);
+const sunRing = new THREE.Mesh(
+  new THREE.RingGeometry(11.5, 12.1, 64),
+  new THREE.MeshBasicMaterial({ color: 0x7dd3fc, side: THREE.DoubleSide, transparent: true, opacity: 0.5 })
+);
+sunGroup.add(sunCore, sunRing);
+
+// --- 물보라 / 별빛 파티클 ---
+const PARTICLE_COUNT = 600;
+const pGeo = new THREE.BufferGeometry();
+const pPos = new Float32Array(PARTICLE_COUNT * 3);
+for (let i = 0; i < PARTICLE_COUNT; i++) {
+  pPos[i * 3] = (Math.random() - 0.5) * 120;
+  pPos[i * 3 + 1] = Math.random() * 28;
+  pPos[i * 3 + 2] = (Math.random() - 0.5) * 160 - 20;
+}
+pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+const pMat = new THREE.PointsMaterial({ color: 0xa5f3fc, size: 0.28, transparent: true, opacity: 0.75 });
+const particles = new THREE.Points(pGeo, pMat);
+scene.add(particles);
+
+// --- 조명 ---
+const hemiLight = new THREE.HemisphereLight(0x7dd3fc, 0x091322, 1.4);
+const dirLight = new THREE.DirectionalLight(0x38bdf8, 2.2);
+dirLight.position.set(0, 20, -40);
+scene.add(hemiLight, dirLight);
+
+// --- Web Audio API 설정 ---
+let audioCtx, analyser, dataArray, audioEl, sourceNode;
+let demoPlaying = false, demoTimer = null;
+
+function initAudioContext() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 512;
+    analyser.smoothingTimeConstant = 0.82;
+    dataArray = new Uint8Array(analyser.frequencyBinCount);
+  }
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+document.getElementById('audio-file').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  stopDemo();
+  initAudioContext();
+
+  if (!audioEl) {
+    audioEl = new Audio();
+    audioEl.crossOrigin = 'anonymous';
+    sourceNode = audioCtx.createMediaElementSource(audioEl);
+    sourceNode.connect(analyser);
+    analyser.connect(audioCtx.destination);
+  }
+  audioEl.src = URL.createObjectURL(file);
+  audioEl.play();
+  document.getElementById('track-info').textContent = `항해 중: ${file.name}`;
+});
+
+document.getElementById('btn-play').addEventListener('click', () => {
+  if (!audioEl) return;
+  initAudioContext();
+  if (audioEl.paused) audioEl.play();
+  else audioEl.pause();
+});
+
+// 내장 신스 비트 데모 (음원 없이도 테스트 가능)
+function stopDemo() {
+  demoPlaying = false;
+  clearInterval(demoTimer);
+  document.getElementById('btn-demo').classList.remove('active');
+}
+
+document.getElementById('btn-demo').addEventListener('click', () => {
+  if (demoPlaying) { stopDemo(); return; }
+  if (audioEl && !audioEl.paused) audioEl.pause();
+  initAudioContext();
+  demoPlaying = true;
+  document.getElementById('btn-demo').classList.add('active');
+  document.getElementById('track-info').textContent = '항해 중: 내장 신스 비트 데모';
+
+  let step = 0;
+  demoTimer = setInterval(() => {
+    if (!demoPlaying) return;
+    const now = audioCtx.currentTime;
+    // 킥 / 베이스
+    if (step % 4 === 0 || step % 8 === 6) {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(125, now);
+      osc.frequency.exponentialRampToValueAtTime(36, now + 0.25);
+      gain.gain.setValueAtTime(0.55, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+      osc.connect(gain); gain.connect(analyser); analyser.connect(audioCtx.destination);
+      osc.start(now); osc.stop(now + 0.3);
+    }
+    // 멜로디 코드
+    if (step % 2 === 0) {
+      const notes = [220, 261.63, 329.63, 293.66, 196, 246.94];
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(notes[(step / 2) % notes.length], now);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+      osc.connect(gain); gain.connect(analyser); analyser.connect(audioCtx.destination);
+      osc.start(now); osc.stop(now + 0.36);
+    }
+    step++;
+  }, 220);
+});
+
+// --- UI 컨트롤 ---
+document.getElementById('btn-ratio').addEventListener('click', (e) => {
+  const order = ['16:9', '9:16', 'FULL'];
+  aspectMode = order[(order.indexOf(aspectMode) + 1) % order.length];
+  e.target.textContent = `비율: ${aspectMode}`;
+  updateSize();
+});
+
+document.getElementById('btn-style').addEventListener('click', (e) => {
+  themeIdx = (themeIdx + 1) % themes.length;
+  const t = themes[themeIdx];
+  renderer.setClearColor(t.bg);
+  fog.color.setHex(t.fog);
+  seaFillMat.color.setHex(t.seaFill);
+  seaWireMat.color.setHex(t.seaWire);
+  sunCore.material.color.setHex(t.sun);
+  sunRing.material.color.setHex(t.sun);
+  hullMat.color.setHex(t.ship);
+  dirLight.color.setHex(t.sun);
+  e.target.textContent = `테마: ${t.name}`;
+});
+
+// 화면 녹화 (WebM)
+let mediaRecorder, recordedChunks = [];
+const recBtn = document.getElementById('btn-rec');
+recBtn.addEventListener('click', () => {
+  if (mediaRecorder && mediaRecorder.state === 'recording') {
+    mediaRecorder.stop();
+    recBtn.classList.remove('recording');
+    recBtn.textContent = '● 녹화';
+    return;
+  }
+  const stream = canvas.captureStream(30);
+  mediaRecorder = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp9' });
+  recordedChunks = [];
+  mediaRecorder.ondataavailable = (ev) => { if (ev.data.size > 0) recordedChunks.push(ev.data); };
+  mediaRecorder.onstop = () => {
+    const blob = new Blob(recordedChunks, { type: 'video/webm' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `sea_voyage_${Date.now()}.webm`;
+    a.click();
+  };
+  mediaRecorder.start();
+  recBtn.classList.add('recording');
+  recBtn.textContent = '■ 녹화 중지';
+});
+
+// UI 숨김 단축키
+const hud = document.getElementById('hud');
+const info = document.getElementById('track-info');
+function toggleHUD() {
+  const hidden = hud.style.display === 'none';
+  hud.style.display = hidden ? 'flex' : 'none';
+  info.style.display = hidden ? 'block' : 'none';
+}
+document.getElementById('toggle-ui').addEventListener('click', toggleHUD);
+window.addEventListener('keydown', (e) => { if (e.key.toLowerCase() === 'h') toggleHUD(); });
+
+// 마우스 시점 인터랙션
+let isDragging = false, prevX = 0, prevY = 0, camYaw = 0, camPitch = 0.22, camDist = 15;
+canvas.addEventListener('pointerdown', (e) => { isDragging = true; prevX = e.clientX; prevY = e.clientY; });
+window.addEventListener('pointerup', () => { isDragging = false; });
+window.addEventListener('pointermove', (e) => {
+  if (!isDragging) return;
+  camYaw -= (e.clientX - prevX) * 0.005;
+  camPitch = Math.max(0.05, Math.min(0.85, camPitch + (e.clientY - prevY) * 0.004));
+  prevX = e.clientX; prevY = e.clientY;
+});
+canvas.addEventListener('wheel', (e) => {
+  camDist = Math.max(7, Math.min(32, camDist + e.deltaY * 0.01));
+});
+
+// --- 파도 높이 계산 함수 ---
+function getWaveHeight(x, z, travelZ, bass, mid, time) {
+  const wz = z - travelZ;
+  const swell1 = Math.sin(x * 0.14 + time * 1.4) * Math.cos(wz * 0.12);
+  const swell2 = Math.sin((x * 0.28 + wz * 0.24) - time * 2.1) * 0.5;
+  const detail = Math.cos(x * 0.65 - wz * 0.55 + time * 3.0) * (0.18 + mid * 0.65);
+  return (swell1 + swell2) * (0.85 + bass * 3.4) + detail;
+}
+
+// --- 애니메이션 루프 ---
+let travelZ = 0;
+const clock = new THREE.Clock();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const time = clock.elapsedTime;
+  const sens = parseFloat(document.getElementById('sens').value);
+
+  let bass = 0, mid = 0, treble = 0;
+  if (analyser && dataArray) {
+    analyser.getByteFrequencyData(dataArray);
+    for (let i = 0; i < 12; i++) bass += dataArray[i];
+    for (let i = 12; i < 64; i++) mid += dataArray[i];
+    for (let i = 64; i < 160; i++) treble += dataArray[i];
+    bass = (bass / (12 * 255)) * sens;
+    mid = (mid / (52 * 255)) * sens;
+    treble = (treble / (96 * 255)) * sens;
+  }
+
+  // 전진 속도 (저음에 반응해 가속)
+  const speed = 7.5 + bass * 22;
+  travelZ += speed * dt;
+
+  // 바다 버텍스 업데이트
+  const posAttr = seaGeo.attributes.position;
+  for (let i = 0; i < posAttr.count; i++) {
+    const x = basePos[i * 3];
+    const z = basePos[i * 3 + 2];
+    posAttr.array[i * 3 + 1] = getWaveHeight(x, z, travelZ, bass, mid, time);
+  }
+  posAttr.needsUpdate = true;
+  seaGeo.computeVertexNormals();
+
+  // 선박 부력 및 피치/롤링 계산
+  const shipY = getWaveHeight(0, 0, travelZ, bass, mid, time);
+  const aheadY = getWaveHeight(0, -1.8, travelZ, bass, mid, time);
+  const sideY = getWaveHeight(1.2, 0, travelZ, bass, mid, time);
+
+  shipGroup.position.y = THREE.MathUtils.lerp(shipGroup.position.y, shipY + 0.25, 0.18);
+  shipGroup.rotation.x = THREE.MathUtils.lerp(shipGroup.rotation.x, (aheadY - shipY) * 0.45, 0.15);
+  shipGroup.rotation.z = THREE.MathUtils.lerp(shipGroup.rotation.z, (shipY - sideY) * 0.55 + Math.sin(time * 1.5) * mid * 0.3, 0.15);
+  sail.scale.x = 1 + bass * 0.35;
+
+  // 태양 코어 반응
+  const sunScale = 1 + bass * 0.42;
+  sunCore.scale.setScalar(sunScale);
+  sunCore.rotation.y += dt * (0.4 + mid * 2.0);
+  sunCore.rotation.z += dt * 0.25;
+  sunRing.scale.setScalar(1 + mid * 0.65);
+
+  // 파티클 전진
+  const pArr = pGeo.attributes.position.array;
+  for (let i = 0; i < PARTICLE_COUNT; i++) {
+    pArr[i * 3 + 2] += (speed * 1.35 + treble * 18) * dt;
+    if (pArr[i * 3 + 2] > 25) pArr[i * 3 + 2] = -135;
+  }
+  pGeo.attributes.position.needsUpdate = true;
+  pMat.size = 0.22 + treble * 0.45;
+
+  // 카메라 위치 및 FOV 펌핑
+  camera.fov = THREE.MathUtils.lerp(camera.fov, 58 + bass * 11, 0.12);
+  camera.updateProjectionMatrix();
+
+  const targetCamX = Math.sin(camYaw) * camDist;
+  const targetCamZ = Math.cos(camYaw) * camDist;
+  const targetCamY = shipGroup.position.y + 2.5 + Math.sin(camPitch) * camDist * 0.7;
+
+  camera.position.x = THREE.MathUtils.lerp(camera.position.x, targetCamX, 0.1);
+  camera.position.y = THREE.MathUtils.lerp(camera.position.y, targetCamY, 0.1);
+  camera.position.z = THREE.MathUtils.lerp(camera.position.z, targetCamZ, 0.1);
+  camera.lookAt(0, shipGroup.position.y + 1.4, -12);
+
+  renderer.render(scene, camera);
+}
+
+renderer.setClearColor(themes[0].bg);
+animate();
+</script>
+</body>
+</html>
