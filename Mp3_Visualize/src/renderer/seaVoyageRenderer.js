@@ -33,7 +33,11 @@ export class SeaVoyageRenderer {
       glitterScale: options.glitterScale ?? 1.2,
       buoyancy: options.buoyancy ?? 0.0,
       heelAngle: options.heelAngle ?? 0.0,
-      skyBlend: options.skyBlend ?? 0.35
+      skyBlend: options.skyBlend ?? 0.35,
+      starCount: options.starCount ?? 0.85,
+      cloudAmount: options.cloudAmount ?? 0.65,
+      cloudShape: options.cloudShape ?? 0,
+      bodyElevation: options.bodyElevation ?? 0.24
     };
 
     this.travelZ = 0;
@@ -92,6 +96,10 @@ export class SeaVoyageRenderer {
         uTime: { value: 0 },
         uDayMix: { value: this.params.timeOfDay },
         uSkyBlend: { value: this.params.skyBlend },
+        uStarCount: { value: this.params.starCount },
+        uCloudAmount: { value: this.params.cloudAmount },
+        uCloudShape: { value: this.params.cloudShape },
+        uBodyElevation: { value: this.params.bodyElevation },
         uTexDay: { value: loadTex(this.skyPaths.day) },
         uTexDusk: { value: loadTex(this.skyPaths.dusk) },
         uTexNight: { value: loadTex(this.skyPaths.night) },
@@ -108,6 +116,7 @@ export class SeaVoyageRenderer {
       `,
       fragmentShader: `
         uniform float uTime, uDayMix, uSkyBlend;
+        uniform float uStarCount, uCloudAmount, uCloudShape, uBodyElevation;
         uniform sampler2D uTexDay, uTexDusk, uTexNight;
         uniform sampler2D uTexMoonCrater, uTexDayMoon, uTexSunHorizon;
         varying vec3 vDir;
@@ -151,16 +160,29 @@ export class SeaVoyageRenderer {
           float duskW = 1.0 - abs(uDayMix - 0.5) * 2.0;
           vec3 sky = mix(mix(nightC, dayC, uDayMix), duskC, duskW * 0.65);
 
-          // 절차적 구름 레이어 (원근 투영 기반)
-          if (d.y > 0.01) {
-            vec2 cUv = d.xz / (d.y + 0.18) * 1.35 + vec2(uTime * 0.012, -uTime * 0.008);
+          // 절차적 구름 레이어 (구름 모양 0:뭉게구름, 1:새털구름, 2:폭풍구름 + 구름양 uCloudAmount)
+          if (d.y > 0.005 && uCloudAmount > 0.01) {
+            vec2 baseUv = d.xz / (d.y + 0.18);
+            vec2 cUv = uCloudShape > 1.5
+              ? baseUv * 1.15 + vec2(uTime * 0.018, -uTime * 0.012) // 2: 폭풍구름 (크고 묵직함)
+              : (uCloudShape > 0.5
+                ? vec2(baseUv.x * 0.85, baseUv.y * 3.6) + vec2(uTime * 0.025, -uTime * 0.005) // 1: 새털구름 (가로로 긴 실구름)
+                : baseUv * 1.55 + vec2(uTime * 0.012, -uTime * 0.008)); // 0: 뭉게구름
+
             float c1 = fbmCloud(cUv);
-            float c2 = fbmCloud(cUv * 2.3 - vec2(uTime * 0.02, 0.0));
-            float cloudMask = smoothstep(0.52, 0.82, c1 * 0.75 + c2 * 0.25) * smoothstep(0.01, 0.22, d.y);
-            vec3 cloudLight = mix(vec3(0.22, 0.28, 0.38), vec3(0.96, 0.97, 0.99), uDayMix);
-            vec3 cloudShade = mix(vec3(0.06, 0.09, 0.16), vec3(0.45, 0.57, 0.70), uDayMix);
-            vec3 cloudCol = mix(cloudShade, cloudLight, smoothstep(0.45, 0.85, c2));
-            sky = mix(sky, cloudCol, cloudMask * 0.68);
+            float c2 = fbmCloud(cUv * 2.4 - vec2(uTime * 0.02, 0.0));
+            float rawCloud = c1 * 0.72 + c2 * 0.28;
+            float threshLow = uCloudShape > 1.5 ? 0.42 : (uCloudShape > 0.5 ? 0.56 : 0.50);
+            float threshHigh = uCloudShape > 1.5 ? 0.74 : 0.84;
+            float cloudMask = smoothstep(threshLow, threshHigh, rawCloud) * smoothstep(0.005, 0.20, d.y);
+            cloudMask = clamp(cloudMask * uCloudAmount, 0.0, 1.0);
+
+            vec3 cloudLight = mix(vec3(0.24, 0.30, 0.42), vec3(0.97, 0.98, 1.0), uDayMix);
+            vec3 cloudShade = uCloudShape > 1.5
+              ? mix(vec3(0.03, 0.05, 0.09), vec3(0.22, 0.28, 0.38), uDayMix)
+              : mix(vec3(0.06, 0.09, 0.16), vec3(0.45, 0.57, 0.70), uDayMix);
+            vec3 cloudCol = mix(cloudShade, cloudLight, smoothstep(0.42, 0.86, c2));
+            sky = mix(sky, cloudCol, cloudMask * 0.74);
           }
 
           // 선택적 배경 사진 블렌딩 (skyBlend 슬라이더가 0~1 전체에서 명확히 반영)
@@ -172,51 +194,51 @@ export class SeaVoyageRenderer {
           );
           sky = mix(sky, imgSky, clamp(uSkyBlend, 0.0, 1.0) * 0.72 * smoothstep(0.0, 0.45, h));
 
-          // 정중앙 상단 달(moon_crater.webp / 낮·박명 day_moon.png) -> 석양 태양(sun_horizon.jpg + 부드러운 글로우)
-          vec3 bodyDir = normalize(vec3(0.0, 0.24, -1.0));
-          vec3 bodyRight = normalize(cross(vec3(0.0, 1.0, 0.0), bodyDir));
-          vec3 bodyUp = normalize(cross(bodyDir, bodyRight));
+          // 밤하늘 별 (격자 무늬 없이 셀 내 랜덤 지터 + uStarCount 갯수 조절, 달이 가리지 않도록 먼저 그림)
+          if (uDayMix < 0.65 && h > 0.04 && uStarCount > 0.01) {
+            vec2 starUv = d.xz / (h + 0.38) * 145.0;
+            vec2 cellId = floor(starUv);
+            vec2 cellF = fract(starUv) - 0.5;
+            float rnd = hash21(cellId);
+            vec2 jitter = vec2(hash21(cellId + 11.7) - 0.5, hash21(cellId + 29.3) - 0.5) * 0.72;
+            float starDist = length(cellF - jitter);
+            float threshold = clamp(1.0 - 0.028 * uStarCount, 0.88, 0.999);
+            float starSpark = step(threshold, rnd) * smoothstep(0.18, 0.02, starDist);
+            float tw = 0.65 + 0.35 * sin(uTime * 2.2 + rnd * 40.0);
+            sky += vec3(0.92, 0.96, 1.0) * starSpark * tw * (1.0 - uDayMix / 0.65) * 1.1;
+          }
+
+          // 정중앙 상단 달/태양 (완벽 중앙 정렬, uDayMix 0~0.5: 달 크레이터 / 0.5~1.0: 석양 태양)
+          vec3 bodyDir = normalize(vec3(0.0, uBodyElevation, -1.0));
+          vec3 bodyRight = normalize(cross(bodyDir, vec3(0.0, 1.0, 0.0)));
+          vec3 bodyUp = normalize(cross(bodyRight, bodyDir));
           float ang = acos(clamp(dot(d, bodyDir), -1.0, 1.0));
-          float discRadius = 0.068;
-          float discMask = smoothstep(discRadius, discRadius * 0.88, ang);
+          float discRadius = 0.066;
+          float discMask = smoothstep(discRadius, discRadius * 0.90, ang) * smoothstep(-0.01, 0.02, d.y);
 
           vec2 discUv = clamp(
             vec2(dot(d, bodyRight), dot(d, bodyUp)) / (discRadius * 2.0) + 0.5,
             0.0, 1.0
           );
 
-          // 달 크레이터 질감 (밤 moon_crater.webp, 낮/박명 day_moon.png 확대 크롭)
-          vec2 nightMoonUv = (discUv - 0.5) * 0.88 + 0.5;
-          vec2 dayMoonUv = (discUv - 0.5) * 0.39 + 0.5;
-          vec3 moonNightTex = texture2D(uTexMoonCrater, nightMoonUv).rgb;
-          vec3 moonDayTex = texture2D(uTexDayMoon, dayMoonUv).rgb;
-
-          // 검은 배경 테두리 없이 크레이터 밝기만 살려 하늘에 자연스럽게 합성
-          float nightLuma = dot(moonNightTex, vec3(0.299, 0.587, 0.114));
-          float craterDetail = smoothstep(0.06, 0.88, nightLuma);
-          vec3 moonNightLit = mix(sky * 0.45, moonNightTex * 1.35 + vec3(0.06, 0.08, 0.12), craterDetail);
-          vec3 moonCol = mix(moonNightLit, moonDayTex * 1.06, smoothstep(0.22, 0.62, uDayMix));
-          float moonHalo = exp(-ang * 16.0) * 0.22 * (1.0 - smoothstep(0.55, 0.9, uDayMix));
+          // 달 크레이터 질감 (중앙 정렬된 moon_crater.webp 기준 + 박명 시 따뜻한 상아빛 톤)
+          vec2 moonUv = (discUv - 0.5) * 0.84 + 0.5;
+          vec3 moonTex = texture2D(uTexMoonCrater, moonUv).rgb;
+          vec3 solidNightMoon = max(moonTex * 1.38 + vec3(0.04, 0.05, 0.08), vec3(0.10, 0.12, 0.16));
+          vec3 duskMoonTint = mix(vec3(1.0), vec3(1.06, 0.94, 0.80), smoothstep(0.18, 0.52, uDayMix));
+          vec3 moonCol = solidNightMoon * duskMoonTint;
+          float moonHalo = exp(-ang * 15.0) * 0.24 * (1.0 - smoothstep(0.48, 0.78, uDayMix)) * smoothstep(-0.08, 0.05, d.y);
 
           // 태양 석양 수평선 톤 (sun_horizon.jpg 색감 + 부드러운 이중 글로우)
           vec3 sunHorizonSample = texture2D(uTexSunHorizon, vec2(0.5, 0.45)).rgb;
-          vec3 sunHorizonTone = mix(vec3(1.0, 0.54, 0.22), vec3(1.0, 0.86, 0.56), smoothstep(0.45, 0.95, uDayMix));
-          vec3 sunCoreCol = mix(sunHorizonSample * 1.5, sunHorizonTone, 0.55) * 1.35;
-          float sunSoftGlow = exp(-ang * 9.0) * 0.58 + exp(-ang * 2.6) * 0.25;
+          vec3 sunHorizonTone = mix(vec3(1.0, 0.54, 0.22), vec3(1.0, 0.88, 0.62), smoothstep(0.50, 0.95, uDayMix));
+          vec3 sunCoreCol = mix(sunHorizonSample * 1.45, sunHorizonTone, 0.62) * 1.42;
+          float sunSoftGlow = (exp(-ang * 9.0) * 0.60 + exp(-ang * 2.6) * 0.26) * smoothstep(-0.12, 0.04, d.y);
 
-          float sunMix = smoothstep(0.38, 0.72, uDayMix);
+          float sunMix = smoothstep(0.46, 0.74, uDayMix);
           vec3 finalBody = mix(moonCol, sunCoreCol, sunMix);
           vec3 finalGlow = mix(vec3(0.76, 0.86, 1.0) * moonHalo, sunHorizonTone * sunSoftGlow, sunMix);
-          float bodyAlpha = discMask * mix(smoothstep(0.03, 0.16, nightLuma + smoothstep(0.22, 0.62, uDayMix)), 0.92, sunMix);
-          sky = mix(sky, finalBody, bodyAlpha) + finalGlow;
-
-          // 밤하늘 별
-          if (uDayMix < 0.62 && h > 0.08) {
-            vec2 g = floor(d.xz / (h + 0.42) * 230.0);
-            float r = hash21(g);
-            float tw = 0.6 + 0.4 * sin(uTime * 2.1 + r * 30.0);
-            sky += vec3(step(0.995, r) * tw * (1.0 - uDayMix / 0.62) * 0.8);
-          }
+          sky = mix(sky, finalBody, discMask) + finalGlow;
 
           gl_FragColor = vec4(sky, 1.0);
         }
@@ -244,6 +266,7 @@ export class SeaVoyageRenderer {
       },
       vertexShader: `
         uniform float uTime, uBass, uWaveScale;
+        uniform vec2 uShipPos;
         varying vec3 vWorldPos;
         varying float vSwell;
 
@@ -255,12 +278,25 @@ export class SeaVoyageRenderer {
           return s;
         }
 
+        // 배 뒤 3D 메쉬 실제 파고(A/V자 켈빈 파동 마루와 골)
+        float wakeMeshHeight(vec2 r, float t) {
+          float sternZ = r.y;
+          if (sternZ < 0.0 || sternZ > 36.0) return 0.0;
+          float env = smoothstep(0.0, 2.5, sternZ) * (1.0 - smoothstep(14.0, 35.0, sternZ));
+          float armPos = 0.45 + sternZ * 0.34;
+          float distToArm = abs(abs(r.x) - armPos);
+          float vRidge = cos(distToArm * 2.6 - t * 3.8) * exp(-distToArm * 0.85) * 0.42;
+          float centerTrough = -exp(-pow(r.x * 1.1, 2.0)) * 0.22 * (1.0 - smoothstep(3.0, 14.0, sternZ));
+          return (vRidge + centerTrough) * env * (0.65 + uBass * 0.65);
+        }
+
         void main() {
           vec3 p = position;
           float h = swell(p.xz, uTime) * uWaveScale * (0.6 + uBass * 0.9);
-          p.y += h;
-          vSwell = h;
           vec4 wp = modelMatrix * vec4(p, 1.0);
+          h += wakeMeshHeight(wp.xz - uShipPos, uTime);
+          wp.y += h;
+          vSwell = h;
           vWorldPos = wp.xyz;
           gl_Position = projectionMatrix * viewMatrix * wp;
         }
@@ -345,9 +381,9 @@ export class SeaVoyageRenderer {
 
           float rAmp = (0.35 + uWaveScale * 0.5) * uRippleScale * (0.85 + uMid * 0.45);
           vec3 n = normalize(vec3(
-            (h0 - hx) * rAmp * 6.5 + (wk0 - wkx) * 1.85,
+            (h0 - hx) * rAmp * 6.5 + (wk0 - wkx) * 3.8,
             1.0,
-            (h0 - hz) * rAmp * 6.5 + (wk0 - wkz) * 1.85
+            (h0 - hz) * rAmp * 6.5 + (wk0 - wkz) * 3.8
           ));
 
           vec3 vDir = normalize(cameraPosition - vWorldPos);
@@ -417,11 +453,22 @@ export class SeaVoyageRenderer {
 
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    // 각진 사각 픽셀이 보이지 않도록 부드러운 원형 텍스처 적용
+    const spCanvas = document.createElement('canvas');
+    spCanvas.width = 32; spCanvas.height = 32;
+    const spCtx = spCanvas.getContext('2d');
+    const g = spCtx.createRadialGradient(16, 16, 1, 16, 16, 16);
+    g.addColorStop(0, 'rgba(255,255,255,0.9)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    spCtx.fillStyle = g;
+    spCtx.fillRect(0, 0, 32, 32);
+
     this.sprayMat = new THREE.PointsMaterial({
       color: 0xeef7ff,
-      size: 0.10,
+      map: new THREE.CanvasTexture(spCanvas),
+      size: 0.14,
       transparent: true,
-      opacity: 0.24,
+      opacity: 0.18,
       depthWrite: false
     });
     this.sprayPoints = new THREE.Points(geo, this.sprayMat);
@@ -445,16 +492,69 @@ export class SeaVoyageRenderer {
     this.sprayLife[i] = lifeInit;
   }
 
+  _createWeatheredSailTex() {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 512;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#ddd3bf';
+    ctx.fillRect(0, 0, 512, 512);
+    // 천 직조 결 & 바느질 이음선
+    ctx.strokeStyle = 'rgba(110, 92, 68, 0.18)';
+    ctx.lineWidth = 2;
+    for (let y = 0; y < 512; y += 64) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y); ctx.stroke();
+    }
+    for (let i = 0; i < 400; i++) {
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(95, 78, 55, 0.06)' : 'rgba(255, 250, 240, 0.08)';
+      ctx.beginPath();
+      ctx.arc(Math.random() * 512, Math.random() * 512, 6 + Math.random() * 26, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  _createWeatheredWoodTex() {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 512;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#3b2b20';
+    ctx.fillRect(0, 0, 512, 512);
+    // 낡은 목재 판자 & 나뭇결
+    for (let y = 0; y < 512; y += 32) {
+      ctx.fillStyle = `rgba(20, 12, 8, ${0.15 + Math.random() * 0.2})`;
+      ctx.fillRect(0, y, 512, 3);
+      ctx.fillStyle = `rgba(110, 82, 58, ${0.08 + Math.random() * 0.12})`;
+      ctx.fillRect(0, y + 6, 512, 10);
+    }
+    for (let i = 0; i < 600; i++) {
+      ctx.fillStyle = 'rgba(18, 10, 5, 0.12)';
+      ctx.fillRect(Math.random() * 512, Math.random() * 512, 18 + Math.random() * 50, 2);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
   _loadShip() {
+    const sailTex = this._createWeatheredSailTex();
+    const woodTex = this._createWeatheredWoodTex();
+
     new GLTFLoader().load(this.modelPath, (gltf) => {
       const model = gltf.scene;
       model.traverse((obj) => {
         if (obj.isMesh) {
           const isSail = /sail|object_6|object_7/i.test(obj.name);
           obj.material = new THREE.MeshStandardMaterial({
-            color: isSail ? 0xf5f7fa : 0x2a231d,
-            roughness: isSail ? 0.82 : 0.48,
-            metalness: 0.06
+            color: isSail ? 0xebe3d3 : 0x5c4636,
+            map: isSail ? sailTex : woodTex,
+            bumpMap: isSail ? sailTex : woodTex,
+            bumpScale: isSail ? 0.03 : 0.06,
+            roughness: isSail ? 0.88 : 0.72,
+            metalness: 0.04
           });
         }
       });
@@ -481,10 +581,20 @@ export class SeaVoyageRenderer {
     Object.assign(this.params, next);
     this.skyMat.uniforms.uDayMix.value = this.params.timeOfDay;
     this.skyMat.uniforms.uSkyBlend.value = this.params.skyBlend;
+    this.skyMat.uniforms.uStarCount.value = this.params.starCount;
+    this.skyMat.uniforms.uCloudAmount.value = this.params.cloudAmount;
+    this.skyMat.uniforms.uCloudShape.value = this.params.cloudShape;
+    this.skyMat.uniforms.uBodyElevation.value = this.params.bodyElevation;
+
     this.seaMat.uniforms.uDayMix.value = this.params.timeOfDay;
     this.seaMat.uniforms.uWaveScale.value = this.params.waveScale;
     this.seaMat.uniforms.uRippleScale.value = this.params.rippleScale;
     this.seaMat.uniforms.uGlitterScale.value = this.params.glitterScale;
+
+    // 해/달 높이에 맞춰 직사광선 고도 및 강도 연동
+    this.sunLight.position.set(0, Math.max(-25, this.params.bodyElevation * 160), -140);
+    const horizonFade = THREE.MathUtils.smoothstep(this.params.bodyElevation, -0.12, 0.08);
+    this.sunLight.intensity = (0.45 + this.params.timeOfDay * 2.1) * (0.35 + horizonFade * 0.65);
 
     // buoyancy·heelAngle 변경 시 즉시 선박 변환에도 반영되도록 상태 동기화
     if (this.shipPivot) {
@@ -500,7 +610,6 @@ export class SeaVoyageRenderer {
     );
     this.fog.color.copy(fogCol);
     this.seaMat.uniforms.uFogColor.value.copy(fogCol);
-    this.sunLight.intensity = 0.5 + this.params.timeOfDay * 2.1;
     this.lantern.intensity = (1.0 - this.params.timeOfDay) * 2.2;
   }
 

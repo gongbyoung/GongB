@@ -10,7 +10,11 @@ export const DEFAULTS = {
   glitterScale: 1.35,
   buoyancy: 0.0,
   heelAngle: 0.0,
-  skyBlend: 0.35
+  skyBlend: 0.35,
+  starCount: 0.85,
+  cloudAmount: 0.65,
+  cloudShape: 0,
+  bodyElevation: 0.24
 };
 
 const stage = document.getElementById('stage-wrap') || document.body;
@@ -30,7 +34,11 @@ const mapIds = {
   'glitter-scale': 'glitterScale',
   'buoyancy': 'buoyancy',
   'heel-angle': 'heelAngle',
-  'sky-blend': 'skyBlend'
+  'sky-blend': 'skyBlend',
+  'star-count': 'starCount',
+  'cloud-amount': 'cloudAmount',
+  'cloud-shape': 'cloudShape',
+  'body-elevation': 'bodyElevation'
 };
 
 function applyValuesToUI(vals) {
@@ -66,7 +74,9 @@ applyValuesToUI(DEFAULTS);
 syncFromUI();
 
 for (const id of Object.keys(mapIds)) {
-  document.getElementById(id)?.addEventListener('input', syncFromUI);
+  const el = document.getElementById(id);
+  el?.addEventListener('input', syncFromUI);
+  if (el?.tagName === 'SELECT') el.addEventListener('change', syncFromUI);
 }
 
 document.getElementById('btn-reset')?.addEventListener('click', () => {
@@ -103,7 +113,11 @@ window.__voyageDebug = () => ({
     waveScale: voyage.seaMat?.uniforms?.uWaveScale?.value,
     rippleScale: voyage.seaMat?.uniforms?.uRippleScale?.value,
     glitterScale: voyage.seaMat?.uniforms?.uGlitterScale?.value,
-    skyBlend: voyage.skyMat?.uniforms?.uSkyBlend?.value
+    skyBlend: voyage.skyMat?.uniforms?.uSkyBlend?.value,
+    starCount: voyage.skyMat?.uniforms?.uStarCount?.value,
+    cloudAmount: voyage.skyMat?.uniforms?.uCloudAmount?.value,
+    cloudShape: voyage.skyMat?.uniforms?.uCloudShape?.value,
+    bodyElevation: voyage.skyMat?.uniforms?.uBodyElevation?.value
   },
   ship: {
     y: Number(voyage.shipPivot?.position?.y?.toFixed(3)),
