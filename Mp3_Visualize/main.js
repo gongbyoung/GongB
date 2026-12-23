@@ -6,11 +6,11 @@ export const DEFAULTS = {
   timeOfDay: 0.20,
   sensitivity: 0.65,     // 기존 1.3 기준 50% 상한(1.25) 안쪽 기본값
   waveScale: 0.30,
-  rippleScale: 1.00,
+  rippleScale: 1.5,
   glitterScale: 1.35,
-  buoyancy: 1.60,
-  heelAngle: -0.14,
-  skyBlend: 0.25
+  buoyancy: 0.0,
+  heelAngle: 0.0,
+  skyBlend: 0.35
 };
 
 const stage = document.getElementById('stage-wrap') || document.body;
