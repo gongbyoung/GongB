@@ -177,31 +177,38 @@ export class SeaVoyageRenderer {
           vec3 bodyRight = normalize(cross(vec3(0.0, 1.0, 0.0), bodyDir));
           vec3 bodyUp = normalize(cross(bodyDir, bodyRight));
           float ang = acos(clamp(dot(d, bodyDir), -1.0, 1.0));
-          float discRadius = 0.072;
-          float discMask = smoothstep(discRadius, discRadius * 0.78, ang);
+          float discRadius = 0.068;
+          float discMask = smoothstep(discRadius, discRadius * 0.88, ang);
 
           vec2 discUv = clamp(
             vec2(dot(d, bodyRight), dot(d, bodyUp)) / (discRadius * 2.0) + 0.5,
             0.0, 1.0
           );
 
-          // 달 크레이터 질감 (밤 moon_crater.webp -> 낮/박명 day_moon.png)
-          vec3 moonNightTex = texture2D(uTexMoonCrater, discUv).rgb;
-          vec3 moonDayTex = texture2D(uTexDayMoon, discUv).rgb;
-          float craterContrast = smoothstep(0.15, 0.85, dot(moonNightTex, vec3(0.299, 0.587, 0.114)));
-          vec3 moonCol = mix(moonNightTex * mix(0.65, 1.25, craterContrast), moonDayTex * 0.95, smoothstep(0.25, 0.65, uDayMix));
-          float moonHalo = exp(-ang * 15.0) * 0.26 * (1.0 - smoothstep(0.55, 0.9, uDayMix));
+          // 달 크레이터 질감 (밤 moon_crater.webp, 낮/박명 day_moon.png 확대 크롭)
+          vec2 nightMoonUv = (discUv - 0.5) * 0.88 + 0.5;
+          vec2 dayMoonUv = (discUv - 0.5) * 0.39 + 0.5;
+          vec3 moonNightTex = texture2D(uTexMoonCrater, nightMoonUv).rgb;
+          vec3 moonDayTex = texture2D(uTexDayMoon, dayMoonUv).rgb;
 
-          // 태양 석양 수평선 톤 (sun_horizon.jpg + 부드러운 글로우)
-          vec3 sunTex = texture2D(uTexSunHorizon, discUv).rgb;
-          vec3 sunHorizonTone = mix(vec3(1.0, 0.56, 0.24), vec3(1.0, 0.86, 0.58), smoothstep(0.45, 0.95, uDayMix));
-          vec3 sunCol = mix(sunTex, sunHorizonTone, 0.45) * 1.18;
-          float sunSoftGlow = exp(-ang * 8.5) * 0.52 + exp(-ang * 2.8) * 0.22;
+          // 검은 배경 테두리 없이 크레이터 밝기만 살려 하늘에 자연스럽게 합성
+          float nightLuma = dot(moonNightTex, vec3(0.299, 0.587, 0.114));
+          float craterDetail = smoothstep(0.06, 0.88, nightLuma);
+          vec3 moonNightLit = mix(sky * 0.45, moonNightTex * 1.35 + vec3(0.06, 0.08, 0.12), craterDetail);
+          vec3 moonCol = mix(moonNightLit, moonDayTex * 1.06, smoothstep(0.22, 0.62, uDayMix));
+          float moonHalo = exp(-ang * 16.0) * 0.22 * (1.0 - smoothstep(0.55, 0.9, uDayMix));
+
+          // 태양 석양 수평선 톤 (sun_horizon.jpg 색감 + 부드러운 이중 글로우)
+          vec3 sunHorizonSample = texture2D(uTexSunHorizon, vec2(0.5, 0.45)).rgb;
+          vec3 sunHorizonTone = mix(vec3(1.0, 0.54, 0.22), vec3(1.0, 0.86, 0.56), smoothstep(0.45, 0.95, uDayMix));
+          vec3 sunCoreCol = mix(sunHorizonSample * 1.5, sunHorizonTone, 0.55) * 1.35;
+          float sunSoftGlow = exp(-ang * 9.0) * 0.58 + exp(-ang * 2.6) * 0.25;
 
           float sunMix = smoothstep(0.38, 0.72, uDayMix);
-          vec3 finalBody = mix(moonCol, sunCol, sunMix);
-          vec3 finalGlow = mix(vec3(0.75, 0.86, 1.0) * moonHalo, sunHorizonTone * sunSoftGlow, sunMix);
-          sky = mix(sky, finalBody, discMask * mix(0.95, 0.88, sunMix)) + finalGlow;
+          vec3 finalBody = mix(moonCol, sunCoreCol, sunMix);
+          vec3 finalGlow = mix(vec3(0.76, 0.86, 1.0) * moonHalo, sunHorizonTone * sunSoftGlow, sunMix);
+          float bodyAlpha = discMask * mix(smoothstep(0.03, 0.16, nightLuma + smoothstep(0.22, 0.62, uDayMix)), 0.92, sunMix);
+          sky = mix(sky, finalBody, bodyAlpha) + finalGlow;
 
           // 밤하늘 별
           if (uDayMix < 0.62 && h > 0.08) {
@@ -296,6 +303,33 @@ export class SeaVoyageRenderer {
           return h;
         }
 
+        // 실제 배 뒤 켈빈 항적(Kelvin V-Wake) 높이장 -> 수면 노멀 교란용
+        float kelvinWakeHeight(vec2 r, float t) {
+          float sternZ = r.y; // +Z가 선미 뒤
+          if (sternZ < -0.5 || sternZ > 36.0) return 0.0;
+          float env = smoothstep(-0.4, 2.0, sternZ) * (1.0 - smoothstep(14.0, 35.0, sternZ));
+          // 19.5도 켈빈 V자 확산 파동 (A/V자 팔)
+          float armPos = 0.42 + max(0.0, sternZ) * 0.34;
+          float distToArm = abs(abs(r.x) - armPos);
+          float armWave = sin(distToArm * 3.8 - t * 4.2) * exp(-distToArm * 1.15);
+          // 선미 중앙 횡파(transverse wave)
+          float centerEnv = exp(-pow(r.x / (0.8 + sternZ * 0.26), 2.0));
+          float transWave = sin(sternZ * 2.6 - t * 4.8) * centerEnv * 0.45;
+          return (armWave + transWave) * env;
+        }
+
+        float fbmFoam(vec2 p) {
+          float v = 0.0;
+          float a = 0.5;
+          mat2 m = mat2(0.8, -0.6, 0.6, 0.8);
+          for (int i = 0; i < 4; i++) {
+            v += a * noise2(p);
+            p = m * p * 2.15 + vec2(7.3, 11.1);
+            a *= 0.5;
+          }
+          return v;
+        }
+
         void main() {
           vec2 rel = vWorldPos.xz - uShipPos;
           vec2 p = rel * 0.42;
@@ -304,8 +338,17 @@ export class SeaVoyageRenderer {
           float hx = rippleField(p + vec2(e, 0.0), uTime);
           float hz = rippleField(p + vec2(0.0, e), uTime);
 
+          // 켈빈 V자 항적 물결 노멀 추가 (실제 물결이 빛을 반사하도록)
+          float wk0 = kelvinWakeHeight(rel, uTime);
+          float wkx = kelvinWakeHeight(rel + vec2(0.14, 0.0), uTime);
+          float wkz = kelvinWakeHeight(rel + vec2(0.0, 0.14), uTime);
+
           float rAmp = (0.35 + uWaveScale * 0.5) * uRippleScale * (0.85 + uMid * 0.45);
-          vec3 n = normalize(vec3((h0 - hx) * rAmp * 6.5, 1.0, (h0 - hz) * rAmp * 6.5));
+          vec3 n = normalize(vec3(
+            (h0 - hx) * rAmp * 6.5 + (wk0 - wkx) * 1.85,
+            1.0,
+            (h0 - hz) * rAmp * 6.5 + (wk0 - wkz) * 1.85
+          ));
 
           vec3 vDir = normalize(cameraPosition - vWorldPos);
           vec3 lDir = normalize(vec3(0.0, 0.30, -1.0));
@@ -329,19 +372,32 @@ export class SeaVoyageRenderer {
           vec3 sunTint = mix(vec3(0.82, 0.92, 1.0), vec3(1.0, 0.92, 0.78), uDayMix);
           col += sunTint * (specLine * 0.35 + microSpark * (1.4 + pathMask * 2.4)) * uGlitterScale * (0.7 + uTreble * 0.8);
 
-          // 선미 뒤(+Z 방향)로 자연스럽게 이어지는 V자 흰물결(wakeFoam)
-          float sternDist = rel.y; // +Z가 선미 뒤쪽
-          float behind = smoothstep(-0.2, 2.2, sternDist) * (1.0 - smoothstep(14.0, 38.0, sternDist));
-          float vSpread = 0.55 + max(0.0, sternDist) * 0.20;
-          float vEdge = exp(-pow((abs(rel.x) - vSpread) * 1.45, 2.0));
-          float centerTrail = exp(-pow(rel.x * 0.95, 2.0)) * 0.62 * (1.0 - smoothstep(6.0, 24.0, sternDist));
-          float foamNoise = noise2(rel * 1.05 - vec2(0.0, uTime * 2.1));
-          float wakeFoam = (vEdge * 0.85 + centerTrail) * behind * smoothstep(0.32, 0.76, foamNoise + uBass * 0.22);
+          // 사실적인 선미 뒤 A/V자 레이스 거품(wakeFoam)
+          float sternZ = rel.y;
+          float wakeEnv = smoothstep(0.4, 2.2, sternZ) * (1.0 - smoothstep(10.0, 32.0, sternZ));
+          float vArmPos = 0.42 + max(0.0, sternZ) * 0.34;
+          float vArmThin = exp(-pow((abs(rel.x) - vArmPos) * 2.3, 2.0));
+          float propWash = exp(-pow(rel.x * 1.45, 2.0)) * (1.0 - smoothstep(2.5, 14.0, sternZ));
 
-          // 잔잔한 파도 능선 거품 (과도하지 않게 절제)
-          float crestFoam = smoothstep(0.68, 1.32, h0 + uBass * 0.22) * 0.24;
-          float totalFoam = clamp(wakeFoam * 0.95 + crestFoam, 0.0, 0.92);
-          col = mix(col, vec3(0.93, 0.97, 1.0), totalFoam);
+          // 고주파 레이스(lacy) 거품 패턴
+          vec2 foamUv = vec2(rel.x * 2.4, sternZ * 1.6 - uTime * 3.2);
+          float f1 = fbmFoam(foamUv);
+          float f2 = fbmFoam(foamUv * 2.6 + vec2(3.1, -uTime * 1.5));
+          float lacyFoam = smoothstep(0.46, 0.72, f1 * 0.65 + f2 * 0.35 + uBass * 0.08);
+          float fineBubbles = smoothstep(0.58, 0.82, f2);
+
+          float wakeShape = (vArmThin * 0.95 + propWash * 0.85) * wakeEnv;
+          float wakeFoam = clamp(wakeShape * (lacyFoam * 0.85 + fineBubbles * 0.35), 0.0, 0.92);
+
+          // 거품 주변 수면의 청록색 기포 산란 (수중 거품 느낌)
+          float aeratedTint = clamp(wakeShape * 0.55 * (1.0 - wakeFoam), 0.0, 0.45);
+          col = mix(col, mix(vec3(0.05, 0.22, 0.32), vec3(0.12, 0.44, 0.54), uDayMix), aeratedTint);
+
+          // 잔잔한 파도 능선 거품
+          float crestFoam = smoothstep(0.72, 1.35, h0 + uBass * 0.22) * 0.22;
+          float totalFoam = clamp(wakeFoam + crestFoam, 0.0, 0.92);
+          vec3 foamLit = mix(vec3(0.72, 0.82, 0.90), vec3(0.96, 0.98, 1.0), uDayMix * 0.7 + 0.3);
+          col = mix(col, foamLit, totalFoam);
 
           float dist = length(cameraPosition - vWorldPos);
           float fogF = 1.0 - exp(-pow(dist * 0.004, 2.0));
