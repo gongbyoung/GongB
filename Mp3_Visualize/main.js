@@ -2,35 +2,95 @@ import { AudioEngine } from './src/core/audioEngine.js';
 import { SeaVoyageRenderer } from './src/renderer/seaVoyageRenderer.js';
 import { VoyageRecorder } from './src/tools/voyageRecorder.js';
 
+export const DEFAULTS = {
+  timeOfDay: 0.20,
+  sensitivity: 0.65,     // 기존 1.3 기준 50% 상한(1.25) 안쪽 기본값
+  waveScale: 0.30,
+  rippleScale: 1.00,
+  glitterScale: 1.35,
+  buoyancy: 1.60,
+  heelAngle: -0.14,
+  skyBlend: 0.25
+};
+
 const stage = document.getElementById('stage-wrap') || document.body;
 const canvas = document.getElementById('c');
 const audio = new AudioEngine();
-const voyage = new SeaVoyageRenderer(canvas);
+const voyage = new SeaVoyageRenderer(canvas, DEFAULTS);
 const recorder = new VoyageRecorder(canvas, (w, h) => voyage.resize(w, h));
 
 recorder.applyRatio(stage);
 window.addEventListener('resize', () => recorder.applyRatio(stage));
+
+const mapIds = {
+  'time-slider': 'timeOfDay',
+  'sens': 'sensitivity',
+  'wave-scale': 'waveScale',
+  'ripple-scale': 'rippleScale',
+  'glitter-scale': 'glitterScale',
+  'buoyancy': 'buoyancy',
+  'heel-angle': 'heelAngle',
+  'sky-blend': 'skyBlend'
+};
+
+function applyValuesToUI(vals) {
+  for (const [id, key] of Object.entries(mapIds)) {
+    const input = document.getElementById(id);
+    if (!input) continue;
+    input.value = vals[key];
+    const badge = document.querySelector(`.val[data-for="${id}"]`);
+    if (badge) badge.textContent = Number(vals[key]).toFixed(2);
+  }
+}
+
+function readValuesFromUI() {
+  const next = {};
+  for (const [id, key] of Object.entries(mapIds)) {
+    const input = document.getElementById(id);
+    next[key] = input ? parseFloat(input.value) : DEFAULTS[key];
+  }
+  next.sensitivity = Math.min(1.25, next.sensitivity);
+  return next;
+}
+
+function syncFromUI() {
+  const vals = readValuesFromUI();
+  for (const [id, key] of Object.entries(mapIds)) {
+    const badge = document.querySelector(`.val[data-for="${id}"]`);
+    if (badge) badge.textContent = Number(vals[key]).toFixed(2);
+  }
+  voyage.updateParams(vals);
+}
+
+applyValuesToUI(DEFAULTS);
+syncFromUI();
+
+for (const id of Object.keys(mapIds)) {
+  document.getElementById(id)?.addEventListener('input', syncFromUI);
+}
+
+document.getElementById('btn-reset')?.addEventListener('click', () => {
+  applyValuesToUI(DEFAULTS);
+  syncFromUI();
+});
 
 document.getElementById('audio-file')?.addEventListener('change', (e) => {
   if (e.target.files?.[0]) audio.loadFile(e.target.files[0]);
 });
 document.getElementById('btn-play')?.addEventListener('click', () => audio.togglePlay());
 document.getElementById('btn-ratio')?.addEventListener('click', (e) => {
-  e.target.textContent = `비율: ${recorder.cycleRatio(stage)}`;
-});
-document.getElementById('time-slider')?.addEventListener('input', (e) => {
-  voyage.setTimeOfDay(parseFloat(e.target.value));
+  e.target.textContent = recorder.cycleRatio(stage);
 });
 document.getElementById('btn-rec')?.addEventListener('click', (e) => {
   const recording = recorder.toggleRecord(30);
-  e.target.textContent = recording ? '■ 녹화 중지' : '● 녹화';
+  e.target.textContent = recording ? '■ 중지' : '● 녹화';
 });
 
 let prev = performance.now();
 function loop(now) {
   const dt = Math.min((now - prev) / 1000, 0.05);
   prev = now;
-  const sens = parseFloat(document.getElementById('sens')?.value || '1.3');
+  const sens = Math.min(1.25, parseFloat(document.getElementById('sens')?.value ?? DEFAULTS.sensitivity));
   voyage.render(dt, audio.sample(sens));
   requestAnimationFrame(loop);
 }
