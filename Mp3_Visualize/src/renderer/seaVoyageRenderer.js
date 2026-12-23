@@ -309,15 +309,11 @@ export class SeaVoyageRenderer {
     this.scene.add(new THREE.Mesh(geo, this.seaMat));
   }
 
-  _initSprayParticles() {
+ _initSprayParticles() {
     this.sprayCount = 260;
     const pos = new Float32Array(this.sprayCount * 3);
     this.sprayVel = new Float32Array(this.sprayCount * 3);
     this.sprayLife = new Float32Array(this.sprayCount);
-
-    for (let i = 0; i < this.sprayCount; i++) {
-      this._resetSpray(i, Math.random());
-    }
 
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -330,6 +326,10 @@ export class SeaVoyageRenderer {
     });
     this.sprayPoints = new THREE.Points(geo, this.sprayMat);
     this.scene.add(this.sprayPoints);
+
+    for (let i = 0; i < this.sprayCount; i++) {
+      this._resetSpray(i, Math.random());
+    }
   }
 
   _resetSpray(i, lifeInit = 0) {
