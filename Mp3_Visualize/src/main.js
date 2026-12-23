@@ -10,12 +10,14 @@ import { initUI } from './core/ui.js';
 import { exportManager } from './core/export.js';
 import { sequenceTool } from './tools/sequence-tool.js';
 import { srtMakerTool } from './tools/srt-maker-tool.js';
+import { comfyPromptTool } from './tools/comfy-prompt-tool.js';
 import { parseSRT, showToast } from './core/utils.js';
 
 document.addEventListener('DOMContentLoaded', () => {
   initUI();
   sequenceTool.init();
   srtMakerTool.init();
+  comfyPromptTool.init();
   stageManager.init();
   bindAssetLoaders();
   bindExportButtons();
