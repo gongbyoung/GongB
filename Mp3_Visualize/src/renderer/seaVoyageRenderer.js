@@ -6,9 +6,9 @@ export class SeaVoyageRenderer {
     this.canvas = canvas;
     this.modelPath = options.modelPath || './assets/models/sailboat_single.glb';
     this.skyPaths = options.skyPaths || {
-      day: './assets/sky/day_sunset.jpg',
-      dusk: './assets/sky/dusk_horizon.jpg',
-      night: './assets/sky/night_moon.jpg'
+      day: './assets/sky/day_sunset.png',
+      dusk: './assets/sky/dusk_horizon.png',
+      night: './assets/sky/night_moon.png'
     };
 
     this.renderer = new THREE.WebGLRenderer({
