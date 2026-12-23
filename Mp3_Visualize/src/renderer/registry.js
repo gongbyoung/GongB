@@ -17,6 +17,7 @@ import { OceanWaveRenderer } from './ocean-wave.js';
 import { CosmicNebulaRenderer } from './cosmic-nebula.js';
 import { FireworksRenderer } from './fireworks.js';
 import { OrganicFlowerRenderer } from './organic-flower.js';
+import { JsAllInOneRenderer } from './js-all-in-one.js';
 import { AtmosphereOverlayRenderer } from './atmosphere-overlay.js';
 import { LyricOverlayRenderer } from './lyric-overlay.js';
 
@@ -36,6 +37,7 @@ export const RENDERERS = [
   CosmicNebulaRenderer,
   FireworksRenderer,
   OrganicFlowerRenderer,
+  JsAllInOneRenderer,
   AtmosphereOverlayRenderer,
   LyricOverlayRenderer,
 ];
