@@ -442,7 +442,13 @@
     <section class="card">
       <div class="card-title">
         <span>✍️ <span id="currentSceneTitle">장면 #1</span> 프롬프트 작성 (우선순위 1 → 6)</span>
-        <button class="btn sm" id="loadSampleBtn">예시 불러오기</button>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <label class="lock-toggle locked" title="한글로 입력해도 우측 결과창에 자동으로 영문 변환되어 출력됩니다">
+            <input type="checkbox" id="autoTranslateChk" checked /> 🇰🇷→🇺🇸 자동 영문 변환
+          </label>
+          <button class="btn sm teal" id="translateNowBtn">지금 영문 변환</button>
+          <button class="btn sm" id="loadSampleBtn">예시 불러오기</button>
+        </div>
       </div>
 
       <div class="model-tip" id="modelTip"></div>
@@ -474,7 +480,7 @@
     <!-- 우측 패널: 실시간 생성 결과 & 12장 일괄 내보내기 -->
     <section class="card">
       <div class="card-title">
-        <span>📤 실시간 프롬프트 결과</span>
+        <span>📤 실시간 프롬프트 결과 <span class="badge teal" id="transStatusBadge">영문 출력 준비</span></span>
         <button class="btn sm primary" id="copyCurrentBtn">현재 컷 복사</button>
       </div>
 
@@ -620,6 +626,7 @@
     const state = {
       model: 'TURBOZIMAGE', // 'TURBOZIMAGE' | 'KREA2'
       format: 'keyword',    // 'keyword' | 'natural'
+      autoTranslate: true,
       activeIndex: 0,
       locks: {
         subject: true,
@@ -662,7 +669,143 @@
     const currentPositiveOutEl = document.getElementById('currentPositiveOut');
     const currentNegativeOutEl = document.getElementById('currentNegativeOut');
     const batchOutEl = document.getElementById('batchOut');
+    const transStatusBadgeEl = document.getElementById('transStatusBadge');
+    const autoTranslateChkEl = document.getElementById('autoTranslateChk');
     const toastEl = document.getElementById('toast');
+
+    // =========================================================================
+    // 2-1. 한글 → 영문 프롬프트 번역 엔진 (내장 사전 + 무료 API 폴백)
+    // =========================================================================
+    const translationCache = new Map();
+    let translateTimer = null;
+
+    // AI 이미지 프롬프트 특화 한→영 핵심 사전 (오프라인 폴백 및 정확도 보완)
+    const KO_PROMPT_GLOSSARY = {
+      '실사': 'photorealistic photography',
+      '실사 사진': 'candid photorealistic photography, natural skin texture',
+      '픽사 스타일': '3D Pixar animation style, octane render',
+      '애니메이션': 'studio anime illustration, cel shading',
+      '수채화': 'watercolor painting on textured paper',
+      '사이버펑크': 'cyberpunk neon-lit',
+      '황금시간대': 'golden hour warm sunlight',
+      '역광': 'cinematic rim light',
+      '부드러운 빛': 'soft diffused light',
+      '자연광': 'warm natural sunlight',
+      '클로즈업': 'close-up shot',
+      '미디엄 샷': 'medium shot',
+      '와이드 샷': 'wide-angle 24mm shot',
+      '눈높이': 'eye-level shot',
+      '보케': 'shallow depth of field, creamy bokeh',
+      '흐림': 'blurry',
+      '저화질': 'low quality, worst quality',
+      '워터마크': 'watermark, text',
+      '안경': 'glasses'
+    };
+
+    function containsKorean(text) {
+      return /[가-힣ㄱ-ㅎㅏ-ㅣ]/.test(text || '');
+    }
+
+    // 내장 사전 기반 빠른 치환 (API 실패 또는 오프라인 시 폴백)
+    function glossaryFallbackTranslate(text) {
+      let result = text;
+      const keys = Object.keys(KO_PROMPT_GLOSSARY).sort((a, b) => b.length - a.length);
+      keys.forEach(k => {
+        result = result.split(k).join(KO_PROMPT_GLOSSARY[k]);
+      });
+      return result;
+    }
+
+    async function translateKoToEn(text) {
+      const trimmed = (text || '').trim();
+      if (!trimmed || !containsKorean(trimmed)) return trimmed;
+
+      // 1) 정확히 사전에 있는 짧은 키워드면 즉시 반환
+      if (KO_PROMPT_GLOSSARY[trimmed]) {
+        translationCache.set(trimmed, KO_PROMPT_GLOSSARY[trimmed]);
+        return KO_PROMPT_GLOSSARY[trimmed];
+      }
+
+      // 2) 캐시 확인
+      if (translationCache.has(trimmed)) {
+        return translationCache.get(trimmed);
+      }
+
+      // 3) Google Translate 공개 GTX 엔드포인트 시도
+      try {
+        const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=ko&tl=en&dt=t&q=${encodeURIComponent(trimmed)}`;
+        const res = await fetch(url);
+        if (res.ok) {
+          const data = await res.json();
+          const translated = (data[0] || []).map(part => part[0]).join('').trim();
+          if (translated) {
+            translationCache.set(trimmed, translated);
+            return translated;
+          }
+        }
+      } catch (_) { /* 폴백 진행 */ }
+
+      // 4) MyMemory 무료 API 폴백 시도
+      try {
+        const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(trimmed)}&langpair=ko|en`;
+        const res = await fetch(url);
+        if (res.ok) {
+          const data = await res.json();
+          const translated = data?.responseData?.translatedText?.trim();
+          if (translated && !containsKorean(translated)) {
+            translationCache.set(trimmed, translated);
+            return translated;
+          }
+        }
+      } catch (_) { /* 오프라인 폴백 진행 */ }
+
+      // 5) 오프라인/차단 시 내장 사전 치환 결과 반환
+      return glossaryFallbackTranslate(trimmed);
+    }
+
+    // 모든 장면의 한글 필드를 비동기로 번역해 캐시에 채운 뒤 결과창 갱신
+    async function translateAllPending(forceToast = false) {
+      const targets = new Set();
+      state.scenes.forEach((_, idx) => {
+        PRIORITY_META.forEach(m => {
+          const v = getFieldValue(idx, m.key).trim();
+          if (containsKorean(v) && !translationCache.has(v)) targets.add(v);
+        });
+        const neg = getFieldValue(idx, 'negative').trim();
+        if (containsKorean(neg) && !translationCache.has(neg)) targets.add(neg);
+      });
+
+      if (targets.size === 0) {
+        transStatusBadgeEl.textContent = '영문 출력 완료';
+        if (forceToast) showToast('이미 모든 내용이 영문으로 변환되어 있습니다.');
+        return;
+      }
+
+      transStatusBadgeEl.textContent = '🔄 영문 번역 중...';
+      await Promise.all([...targets].map(txt => translateKoToEn(txt)));
+      transStatusBadgeEl.textContent = '🇺🇸 영문 출력 완료';
+
+      renderSceneList();
+      renderOutputs();
+      if (forceToast) showToast('한글 설명을 영문 프롬프트로 변환했습니다!');
+    }
+
+    function scheduleAutoTranslate() {
+      if (!state.autoTranslate) return;
+      clearTimeout(translateTimer);
+      translateTimer = setTimeout(() => {
+        translateAllPending(false);
+      }, 550);
+    }
+
+    function getEnglishFieldValue(sceneIdx, key) {
+      const raw = getFieldValue(sceneIdx, key).trim();
+      if (!raw) return '';
+      if (!containsKorean(raw)) return raw;
+      if (translationCache.has(raw)) return translationCache.get(raw);
+      // 번역 완료 전에는 사전 치환본을 임시 표시
+      return glossaryFallbackTranslate(raw);
+    }
 
     // =========================================================================
     // 3. 유틸리티 함수
@@ -690,9 +833,9 @@
       }
     }
 
-    // 6단계 입력을 최종 프롬프트로 조합 (키워드형 vs 자연어 문장형)
+    // 6단계 입력을 최종 영문 프롬프트로 조합 (키워드형 vs 자연어 문장형)
     function buildPromptForScene(sceneIdx) {
-      const vals = PRIORITY_META.map(m => getFieldValue(sceneIdx, m.key).trim()).filter(Boolean);
+      const vals = PRIORITY_META.map(m => getEnglishFieldValue(sceneIdx, m.key)).filter(Boolean);
 
       if (vals.length === 0) return '';
 
@@ -701,12 +844,12 @@
         return vals.join(', ');
       } else {
         // 자연어 문장형: 각 요소를 문맥에 맞게 자연스러운 문장으로 연결
-        const s = getFieldValue(sceneIdx, 'subject').trim();
-        const a = getFieldValue(sceneIdx, 'action').trim();
-        const e = getFieldValue(sceneIdx, 'environment').trim();
-        const c = getFieldValue(sceneIdx, 'camera').trim();
-        const l = getFieldValue(sceneIdx, 'lighting').trim();
-        const st = getFieldValue(sceneIdx, 'style').trim();
+        const s = getEnglishFieldValue(sceneIdx, 'subject');
+        const a = getEnglishFieldValue(sceneIdx, 'action');
+        const e = getEnglishFieldValue(sceneIdx, 'environment');
+        const c = getEnglishFieldValue(sceneIdx, 'camera');
+        const l = getEnglishFieldValue(sceneIdx, 'lighting');
+        const st = getEnglishFieldValue(sceneIdx, 'style');
 
         const sentences = [];
         if (s || a || e) {
@@ -869,7 +1012,7 @@
 
     function renderOutputs() {
       const pos = buildPromptForScene(state.activeIndex);
-      const neg = getFieldValue(state.activeIndex, 'negative').trim();
+      const neg = getEnglishFieldValue(state.activeIndex, 'negative');
 
       currentPositiveOutEl.textContent = pos || '(프롬프트를 입력하세요)';
       currentNegativeOutEl.textContent = neg || '(네거티브 프롬프트 없음)';
@@ -901,6 +1044,9 @@
           runLinter(key, e.target.value);
           renderSceneList();
           renderOutputs();
+          if (containsKorean(e.target.value)) {
+            scheduleAutoTranslate();
+          }
         });
       });
 
@@ -992,6 +1138,18 @@
     negativeInputEl.addEventListener('input', (e) => {
       setFieldValue(state.activeIndex, 'negative', e.target.value);
       renderOutputs();
+      if (containsKorean(e.target.value)) {
+        scheduleAutoTranslate();
+      }
+    });
+
+    autoTranslateChkEl.addEventListener('change', (e) => {
+      state.autoTranslate = e.target.checked;
+      if (state.autoTranslate) translateAllPending(false);
+    });
+
+    document.getElementById('translateNowBtn').addEventListener('click', () => {
+      translateAllPending(true);
     });
 
     negLockEl.addEventListener('change', (e) => {
@@ -1195,7 +1353,7 @@
         scenes: state.scenes.map((_, idx) => ({
           frame: idx + 1,
           positive: buildPromptForScene(idx),
-          negative: getFieldValue(idx, 'negative')
+          negative: getEnglishFieldValue(idx, 'negative')
         }))
       };
       downloadFile(`comfyui_${state.model.toLowerCase()}_12seq.json`, JSON.stringify(payload, null, 2), 'application/json');
