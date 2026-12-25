@@ -1,0 +1,1226 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ComfyUI TURBOZIMAGE &amp; KREA2 연속 프롬프트 빌더 (12장 시퀀스)</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --panel: #181b24;
+      --panel-2: #1f2430;
+      --border: #2d3343;
+      --text: #e6e9f0;
+      --muted: #9aa3b2;
+      --accent: #5b8cff;
+      --accent-2: #2dd4bf;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --ok: #22c55e;
+      --radius: 12px;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(15, 17, 23, 0.92);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 1.15rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .brand p {
+      margin: 2px 0 0;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .header-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .seg-group {
+      display: inline-flex;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 3px;
+      gap: 3px;
+    }
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 7px 12px;
+      border-radius: 7px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    .seg-btn.active {
+      background: var(--accent);
+      color: #fff;
+    }
+    .seg-btn.active-teal {
+      background: #0d9488;
+      color: #fff;
+    }
+
+    .container {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 20px 24px 48px;
+      display: grid;
+      grid-template-columns: 320px 1fr 390px;
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 1200px) {
+      .container { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+
+    .card-title {
+      font-size: 0.96rem;
+      font-weight: 700;
+      margin: 0 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .badge {
+      font-size: 0.72rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(91, 140, 255, 0.15);
+      color: #93b4ff;
+      border: 1px solid rgba(91, 140, 255, 0.3);
+      font-weight: 600;
+    }
+    .badge.teal {
+      background: rgba(45, 212, 191, 0.12);
+      color: #5eead4;
+      border-color: rgba(45, 212, 191, 0.3);
+    }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.15s;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn:hover { border-color: var(--accent); background: #262c3b; }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn.primary:hover { background: #4a7bef; }
+    .btn.teal { background: #0d9488; border-color: #0d9488; color: #fff; }
+    .btn.danger { color: #fca5a5; border-color: rgba(239, 68, 68, 0.35); }
+    .btn.sm { padding: 4px 9px; font-size: 0.76rem; }
+
+    /* 좌측: 1~12장 시퀀스 리스트 */
+    .scene-toolbar {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+
+    .scene-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 620px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .scene-item {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    .scene-item:hover { border-color: #4b5563; }
+    .scene-item.active {
+      border-color: var(--accent);
+      background: rgba(91, 140, 255, 0.12);
+    }
+
+    .scene-item-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 4px;
+    }
+    .scene-num {
+      font-weight: 700;
+      font-size: 0.85rem;
+      color: #fff;
+    }
+    .scene-preview {
+      font-size: 0.76rem;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* 중앙: 6단계 우선순위 에디터 */
+    .model-tip {
+      background: rgba(45, 212, 191, 0.08);
+      border: 1px solid rgba(45, 212, 191, 0.25);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 0.82rem;
+      color: #cbd5e1;
+      margin-bottom: 14px;
+    }
+    .model-tip strong { color: #5eead4; }
+
+    .priority-block {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-bottom: 12px;
+    }
+
+    .priority-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .priority-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 0.9rem;
+    }
+
+    .rank-pill {
+      background: var(--accent);
+      color: #fff;
+      font-size: 0.72rem;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-weight: 700;
+    }
+
+    .lock-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.76rem;
+      color: var(--muted);
+      cursor: pointer;
+      user-select: none;
+    }
+    .lock-toggle input { accent-color: var(--accent-2); cursor: pointer; }
+    .lock-toggle.locked { color: #5eead4; font-weight: 600; }
+
+    textarea, input[type="text"] {
+      width: 100%;
+      background: #12151d;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 9px 11px;
+      font-family: inherit;
+      font-size: 0.86rem;
+      resize: vertical;
+      outline: none;
+      transition: 0.15s;
+    }
+    textarea:focus, input[type="text"]:focus {
+      border-color: var(--accent);
+    }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .chip {
+      font-size: 0.74rem;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: #141821;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      cursor: pointer;
+      transition: 0.12s;
+    }
+    .chip:hover {
+      border-color: var(--accent);
+      color: var(--text);
+    }
+
+    .weight-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 8px;
+      flex-wrap: wrap;
+    }
+    .weight-bar span { font-size: 0.74rem; color: var(--muted); }
+
+    /* 실시간 린터 알림 */
+    .lint-box {
+      margin-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .lint-alert {
+      font-size: 0.78rem;
+      padding: 8px 10px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .lint-warn {
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      color: #fcd34d;
+    }
+    .lint-danger {
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      color: #fca5a5;
+    }
+
+    /* 우측: 출력 및 12장 일괄 내보내기 */
+    .output-box {
+      background: #10131a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-family: 'Consolas', 'Fira Code', monospace;
+      font-size: 0.8rem;
+      color: #e2e8f0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 220px;
+      overflow-y: auto;
+      margin-bottom: 10px;
+    }
+
+    .batch-box {
+      max-height: 300px;
+      font-size: 0.76rem;
+    }
+
+    .divider {
+      height: 1px;
+      background: var(--border);
+      margin: 14px 0;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: #1e293b;
+      border: 1px solid var(--accent-2);
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: 0.2s;
+      pointer-events: none;
+      z-index: 99;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>🎨 ComfyUI 프롬프트 스튜디오 <span class="badge">TURBOZIMAGE &amp; KREA2</span></h1>
+      <p>6단계 우선순위 배치 · 5대 퀄리티 규칙 자동 검사 · 최대 12장 연속 시퀀스 생성</p>
+    </div>
+
+    <div class="header-controls">
+      <!-- 모델 프리셋 -->
+      <div class="seg-group" id="modelSelector">
+        <button class="seg-btn active" data-model="TURBOZIMAGE">⚡ TURBOZIMAGE</button>
+        <button class="seg-btn" data-model="KREA2">✨ KREA2</button>
+      </div>
+
+      <!-- 작성 방식 구분 (키워드형 vs 자연어 문장형) -->
+      <div class="seg-group" id="formatSelector">
+        <button class="seg-btn active-teal" data-format="keyword">🏷️ 키워드 나열형 (A, B, C)</button>
+        <button class="seg-btn" data-format="natural">📝 자연어 문장형</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 좌측 패널: 12장 연속 시퀀스 관리 -->
+    <section class="card">
+      <div class="card-title">
+        <span>🎬 연속 시퀀스 (<span id="sceneCount">1</span> / 12장)</span>
+        <button class="btn sm teal" id="fill12Btn" title="현재 장면을 바탕으로 12장까지 자동 확장">12장 채우기</button>
+      </div>
+
+      <div class="scene-toolbar">
+        <button class="btn sm primary" id="addSceneBtn">+ 장면 추가</button>
+        <button class="btn sm" id="dupSceneBtn">현재 장면 복제</button>
+        <button class="btn sm" id="inheritPrevBtn" title="이전 장면의 2~4순위(행동/배경/구도)를 가져옵니다">이전 컷 이어받기</button>
+      </div>
+
+      <div class="scene-list" id="sceneList"></div>
+
+      <div class="divider"></div>
+      <div style="font-size:0.78rem; color:var(--muted);">
+        💡 <strong>연속성 유지 팁:</strong><br/>
+        중앙 패널의 <strong>🔒 공통 고정</strong>을 체크하면 1~12장 전체에 주체·조명·화풍이 동일하게 유지되어 캐릭터와 화풍이 깨지지 않습니다.
+      </div>
+    </section>
+
+    <!-- 중앙 패널: 6단계 우선순위 에디터 + 5대 퀄리티 규칙 -->
+    <section class="card">
+      <div class="card-title">
+        <span>✍️ <span id="currentSceneTitle">장면 #1</span> 프롬프트 작성 (우선순위 1 → 6)</span>
+        <button class="btn sm" id="loadSampleBtn">예시 불러오기</button>
+      </div>
+
+      <div class="model-tip" id="modelTip"></div>
+
+      <!-- 6단계 우선순위 입력 영역이 JS로 렌더링됨 -->
+      <div id="priorityFields"></div>
+
+      <!-- 네거티브 프롬프트 분리 입력 영역 -->
+      <div class="priority-block" style="border-color: rgba(239,68,68,0.3);">
+        <div class="priority-head">
+          <div class="priority-title">
+            <span class="rank-pill" style="background: var(--danger);">제외</span>
+            <span>네거티브 프롬프트 (Negative Prompt)</span>
+          </div>
+          <label class="lock-toggle" id="negLockLabel">
+            <input type="checkbox" id="negLock" checked /> 🔒 1~12장 공통 고정
+          </label>
+        </div>
+        <textarea id="negativeInput" rows="2" placeholder="예: glasses, blurry, low quality, extra fingers, distorted face, watermark, text"></textarea>
+        <div class="chips" id="negChips">
+          <span class="chip" data-neg="blurry, low quality, worst quality">화질 저하 제거</span>
+          <span class="chip" data-neg="extra fingers, mutated hands, bad anatomy">손/인체 왜곡 제거</span>
+          <span class="chip" data-neg="text, watermark, signature, logo">텍스트/워터마크 제거</span>
+          <span class="chip" data-neg="glasses, sunglasses">안경 제거</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 우측 패널: 실시간 생성 결과 & 12장 일괄 내보내기 -->
+    <section class="card">
+      <div class="card-title">
+        <span>📤 실시간 프롬프트 결과</span>
+        <button class="btn sm primary" id="copyCurrentBtn">현재 컷 복사</button>
+      </div>
+
+      <div style="font-size:0.78rem; color:var(--muted); margin-bottom:4px;">Positive Prompt (현재 장면)</div>
+      <div class="output-box" id="currentPositiveOut"></div>
+
+      <div style="font-size:0.78rem; color:var(--muted); margin-bottom:4px;">Negative Prompt</div>
+      <div class="output-box" id="currentNegativeOut" style="max-height:90px;"></div>
+
+      <div class="divider"></div>
+
+      <div class="card-title">
+        <span>📚 1~12장 연속 일괄 출력 (Batch)</span>
+        <div style="display:flex; gap:6px;">
+          <button class="btn sm teal" id="copyAllBtn">전체 복사</button>
+          <button class="btn sm" id="downloadTxtBtn">.TXT</button>
+          <button class="btn sm" id="downloadJsonBtn">.JSON</button>
+        </div>
+      </div>
+
+      <div style="font-size:0.76rem; color:var(--muted); margin-bottom:6px;">
+        ComfyUI Batch 노드(줄바꿈 구분)에 그대로 붙여넣을 수 있습니다.
+      </div>
+      <div class="output-box batch-box" id="batchOut"></div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // =========================================================================
+    // 1. 핵심 상태 및 설정 정의
+    // =========================================================================
+    const MAX_SCENES = 12;
+
+    // 6단계 우선순위 메타데이터
+    const PRIORITY_META = [
+      {
+        key: 'subject',
+        rank: '1순위',
+        title: '주체 (Subject)',
+        desc: '무엇을 그릴지 가장 먼저, 구체적으로 적습니다.',
+        placeholder: '예: a 20s Korean woman wearing a beige knit sweater, warm brown eyes',
+        defaultLock: true,
+        chips: [
+          'a 20s woman wearing a beige knit sweater',
+          'a golden retriever puppy with fluffy fur',
+          'a cyberpunk female detective in a leather trench coat',
+          'a sleek minimalist ceramic coffee mug'
+        ]
+      },
+      {
+        key: 'action',
+        rank: '2순위',
+        title: '행동 및 상태 (Action / Pose)',
+        desc: '주체가 무엇을 하고 있는지, 표정이나 자세를 묘사합니다.',
+        placeholder: '예: smiling softly while holding a warm latte with both hands',
+        defaultLock: false,
+        chips: [
+          'smiling softly while holding a latte',
+          'walking forward and looking back over shoulder',
+          'sitting on a wooden floor looking up',
+          'turning head slowly with hair swaying in the breeze'
+        ]
+      },
+      {
+        key: 'environment',
+        rank: '3순위',
+        title: '배경 및 환경 (Environment)',
+        desc: '주체가 놓인 장소와 시간대를 적습니다.',
+        placeholder: '예: in a cozy sunlit cafe with wooden tables and green plants',
+        defaultLock: false,
+        chips: [
+          'in a cozy sunlit cafe',
+          'on a neon-lit cyberpunk street at night after rain',
+          'in a quiet autumn park with golden leaves',
+          'inside a modern minimalist studio'
+        ]
+      },
+      {
+        key: 'camera',
+        rank: '4순위',
+        title: '구도와 카메라 (Composition & Camera)',
+        desc: '시점, 프레이밍, 렌즈 특성을 지정합니다.',
+        placeholder: '예: eye-level medium shot, 50mm lens, shallow depth of field, soft bokeh',
+        defaultLock: false,
+        chips: [
+          'eye-level medium shot, 50mm lens',
+          'close-up portrait, shallow depth of field, creamy bokeh',
+          'wide-angle 24mm shot, dynamic low angle',
+          'over-the-shoulder shot, cinematic framing'
+        ]
+      },
+      {
+        key: 'lighting',
+        rank: '5순위',
+        title: '조명 및 색감 (Lighting & Mood)',
+        desc: '분위기와 빛의 방향, 색조를 결정합니다.',
+        placeholder: '예: golden hour natural sunlight, soft rim light, warm pastel color palette',
+        defaultLock: true,
+        chips: [
+          'golden hour warm sunlight, soft diffused shadows',
+          'cinematic rim light, high contrast teal and orange tones',
+          'soft overcast window light, pastel color palette',
+          'dramatic volumetric light rays'
+        ]
+      },
+      {
+        key: 'style',
+        rank: '6순위',
+        title: '화풍 및 매체 (Style & Medium)',
+        desc: '실사 사진, 일러스트, 3D 렌더링 등 매체를 명시합니다.',
+        placeholder: '예: candid photorealistic photography, 8k raw photo, natural skin texture',
+        defaultLock: true,
+        chips: [
+          'photorealistic photography, natural skin texture, 35mm film grain',
+          '3D Pixar animation style, octane render',
+          'studio anime illustration, clean lineart, cel shading',
+          'watercolor painting on textured paper'
+        ]
+      }
+    ];
+
+    // 추상적 형용사 감지 사전 (규칙 1: 추상적 형용사 -> 구체적 시각 묘사)
+    const ABSTRACT_WORDS = [
+      { pattern: /\bpretty\b/gi, word: 'pretty', suggestion: 'soft genuine smile, clear expressive eyes, balanced facial features' },
+      { pattern: /\bbeautiful\b/gi, word: 'beautiful', suggestion: 'warm natural lighting, delicate facial details, graceful posture' },
+      { pattern: /\bcool\b/gi, word: 'cool', suggestion: 'sharp cinematic rim light, confident posture, sleek dark jacket' },
+      { pattern: /\bnice\b/gi, word: 'nice', suggestion: 'harmonious pastel color palette, cozy warm atmosphere' },
+      { pattern: /\bamazing\b/gi, word: 'amazing', suggestion: 'dramatic volumetric light, intricate textures, sweeping wide composition' },
+      { pattern: /(예쁜|아름다운|멋진|좋은)/g, word: '추상적 한국어 형용사', suggestion: '따뜻한 자연광, 선명한 눈동자, 부드러운 미소 등 눈으로 보이는 특징' }
+    ];
+
+    // 부정 표현 감지 패턴 (규칙 2: 긍정문 위주 작성 -> 네거티브 분리)
+    const NEGATIVE_PATTERNS = [
+      /\bno\s+([a-zA-Z0-9_-]+(?:\s+[a-zA-Z0-9_-]+)?)/gi,
+      /\bwithout\s+([a-zA-Z0-9_-]+(?:\s+[a-zA-Z0-9_-]+)?)/gi,
+      /\bdon't\s+([a-zA-Z0-9_-]+)/gi,
+      /(안경\s*쓰지\s*않은|없이|제외|말고)/g
+    ];
+
+    // 앱 전역 상태
+    const state = {
+      model: 'TURBOZIMAGE', // 'TURBOZIMAGE' | 'KREA2'
+      format: 'keyword',    // 'keyword' | 'natural'
+      activeIndex: 0,
+      locks: {
+        subject: true,
+        action: false,
+        environment: false,
+        camera: false,
+        lighting: true,
+        style: true,
+        negative: true
+      },
+      master: {
+        subject: 'a 20s Korean woman wearing a beige knit sweater, long dark wavy hair',
+        lighting: 'golden hour warm sunlight, soft rim light, cozy warm color palette',
+        style: 'photorealistic candid photography, 35mm film grain, natural skin texture',
+        negative: 'glasses, blurry, low quality, extra fingers, mutated hands, watermark, text'
+      },
+      scenes: [
+        {
+          subject: 'a 20s Korean woman wearing a beige knit sweater, long dark wavy hair',
+          action: 'sitting by the window and smiling softly while holding a warm latte',
+          environment: 'in a cozy sunlit cafe with wooden tables',
+          camera: 'eye-level medium shot, 50mm lens, shallow depth of field',
+          lighting: 'golden hour warm sunlight, soft rim light, cozy warm color palette',
+          style: 'photorealistic candid photography, 35mm film grain, natural skin texture',
+          negative: 'glasses, blurry, low quality, extra fingers, mutated hands, watermark, text'
+        }
+      ]
+    };
+
+    // =========================================================================
+    // 2. DOM 요소 참조
+    // =========================================================================
+    const sceneListEl = document.getElementById('sceneList');
+    const sceneCountEl = document.getElementById('sceneCount');
+    const currentSceneTitleEl = document.getElementById('currentSceneTitle');
+    const priorityFieldsEl = document.getElementById('priorityFields');
+    const modelTipEl = document.getElementById('modelTip');
+    const negativeInputEl = document.getElementById('negativeInput');
+    const negLockEl = document.getElementById('negLock');
+    const currentPositiveOutEl = document.getElementById('currentPositiveOut');
+    const currentNegativeOutEl = document.getElementById('currentNegativeOut');
+    const batchOutEl = document.getElementById('batchOut');
+    const toastEl = document.getElementById('toast');
+
+    // =========================================================================
+    // 3. 유틸리티 함수
+    // =========================================================================
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      setTimeout(() => toastEl.classList.remove('show'), 2200);
+    }
+
+    function getFieldValue(sceneIdx, key) {
+      if (state.locks[key] && state.master[key] !== undefined) {
+        return state.master[key];
+      }
+      return state.scenes[sceneIdx][key] || '';
+    }
+
+    function setFieldValue(sceneIdx, key, val) {
+      if (state.locks[key]) {
+        state.master[key] = val;
+        // 잠금 상태면 모든 장면에 동기화
+        state.scenes.forEach(sc => { sc[key] = val; });
+      } else {
+        state.scenes[sceneIdx][key] = val;
+      }
+    }
+
+    // 6단계 입력을 최종 프롬프트로 조합 (키워드형 vs 자연어 문장형)
+    function buildPromptForScene(sceneIdx) {
+      const vals = PRIORITY_META.map(m => getFieldValue(sceneIdx, m.key).trim()).filter(Boolean);
+
+      if (vals.length === 0) return '';
+
+      if (state.format === 'keyword') {
+        // 키워드 나열형: 쉼표(,)로 우선순위 순 연결
+        return vals.join(', ');
+      } else {
+        // 자연어 문장형: 각 요소를 문맥에 맞게 자연스러운 문장으로 연결
+        const s = getFieldValue(sceneIdx, 'subject').trim();
+        const a = getFieldValue(sceneIdx, 'action').trim();
+        const e = getFieldValue(sceneIdx, 'environment').trim();
+        const c = getFieldValue(sceneIdx, 'camera').trim();
+        const l = getFieldValue(sceneIdx, 'lighting').trim();
+        const st = getFieldValue(sceneIdx, 'style').trim();
+
+        const sentences = [];
+        if (s || a || e) {
+          let main = '';
+          if (s) main += s;
+          if (a) main += (main ? ', who is ' : '') + a;
+          if (e) main += (main ? ' ' : '') + e;
+          sentences.push(main.replace(/\s+/g, ' ').trim() + '.');
+        }
+        if (c) sentences.push(`Captured with ${c}.`);
+        if (l) sentences.push(`The scene features ${l}.`);
+        if (st) sentences.push(`Rendered in ${st}.`);
+
+        // KREA2 모드일 때 과도한 SD 가중치 문법이 남아있으면 안내를 위해 그대로 두되, 문장은 깔끔히 유지
+        return sentences.join(' ');
+      }
+    }
+
+    // =========================================================================
+    // 4. UI 렌더링
+    // =========================================================================
+    function renderModelTip() {
+      if (state.model === 'TURBOZIMAGE') {
+        modelTipEl.innerHTML = `
+          <strong>⚡ ComfyUI TURBOZIMAGE 가이드:</strong>
+          빠른 스텝(4~8 steps) 특성상 <strong>키워드 나열형</strong>과 낮은 가중치(<code>(단어:1.1~1.25)</code>)가 안정적입니다.
+          CFG 1.0 설정 시 네거티브 프롬프트 영향력이 낮아지므로 <strong>긍정문 위주 묘사</strong>가 특히 중요합니다!
+        `;
+      } else {
+        modelTipEl.innerHTML = `
+          <strong>✨ KREA2 가이드:</strong>
+          문맥과 위치 관계 이해력이 뛰어나 <strong>자연어 문장형</strong>이 가장 높은 퀄리티를 냅니다.
+          SD식 괄호 가중치 <code>(word:1.3)</code> 대신 <strong>문장 앞쪽 배치(1순위)</strong>와 구체적 형용사를 사용하세요.
+        `;
+      }
+    }
+
+    function renderSceneList() {
+      sceneCountEl.textContent = state.scenes.length;
+      sceneListEl.innerHTML = '';
+
+      state.scenes.forEach((sc, idx) => {
+        const div = document.createElement('div');
+        div.className = `scene-item ${idx === state.activeIndex ? 'active' : ''}`;
+        const previewText = buildPromptForScene(idx) || '(비어 있는 장면)';
+
+        div.innerHTML = `
+          <div class="scene-item-head">
+            <span class="scene-num">장면 #${idx + 1}</span>
+            <div style="display:flex; gap:4px;">
+              ${state.scenes.length > 1 ? `<button class="btn sm danger del-scene-btn" data-idx="${idx}">삭제</button>` : ''}
+            </div>
+          </div>
+          <div class="scene-preview">${escapeHtml(previewText)}</div>
+        `;
+
+        div.addEventListener('click', (e) => {
+          if (e.target.classList.contains('del-scene-btn')) {
+            e.stopPropagation();
+            deleteScene(Number(e.target.dataset.idx));
+            return;
+          }
+          state.activeIndex = idx;
+          renderAll();
+        });
+
+        sceneListEl.appendChild(div);
+      });
+    }
+
+    function renderPriorityFields() {
+      currentSceneTitleEl.textContent = `장면 #${state.activeIndex + 1}`;
+      priorityFieldsEl.innerHTML = '';
+
+      PRIORITY_META.forEach(meta => {
+        const val = getFieldValue(state.activeIndex, meta.key);
+        const isLocked = !!state.locks[meta.key];
+
+        const block = document.createElement('div');
+        block.className = 'priority-block';
+
+        block.innerHTML = `
+          <div class="priority-head">
+            <div class="priority-title">
+              <span class="rank-pill">${meta.rank}</span>
+              <span>${meta.title}</span>
+            </div>
+            <label class="lock-toggle ${isLocked ? 'locked' : ''}">
+              <input type="checkbox" class="lock-chk" data-key="${meta.key}" ${isLocked ? 'checked' : ''} />
+              🔒 1~12장 공통 고정
+            </label>
+          </div>
+          <div style="font-size:0.76rem; color:var(--muted); margin-bottom:6px;">${meta.desc}</div>
+          <textarea rows="2" class="prio-input" data-key="${meta.key}" placeholder="${meta.placeholder}">${escapeHtml(val)}</textarea>
+          <div class="weight-bar">
+            <span>가중치/문법 도구:</span>
+            <button class="btn sm weight-btn" data-key="${meta.key}" data-type="up">(강조:1.2)</button>
+            <button class="btn sm weight-btn" data-key="${meta.key}" data-type="down">[약화]</button>
+            <button class="btn sm weight-btn" data-key="${meta.key}" data-type="mj">단어::2 (MJ)</button>
+          </div>
+          <div class="chips">
+            ${meta.chips.map(c => `<span class="chip add-chip" data-key="${meta.key}" data-val="${escapeHtml(c)}">+ ${escapeHtml(c)}</span>`).join('')}
+          </div>
+          <div class="lint-box" id="lint-${meta.key}"></div>
+        `;
+
+        priorityFieldsEl.appendChild(block);
+        runLinter(meta.key, val);
+      });
+
+      // 네거티브 입력 동기화
+      negativeInputEl.value = getFieldValue(state.activeIndex, 'negative');
+      negLockEl.checked = !!state.locks.negative;
+      document.getElementById('negLockLabel').classList.toggle('locked', !!state.locks.negative);
+
+      bindPriorityEvents();
+    }
+
+    // 규칙 1 & 규칙 2 실시간 검사 (Linter)
+    function runLinter(key, text) {
+      const lintBox = document.getElementById(`lint-${key}`);
+      if (!lintBox) return;
+      lintBox.innerHTML = '';
+
+      // 1) 추상적 형용사 검사
+      ABSTRACT_WORDS.forEach(item => {
+        if (item.pattern.test(text)) {
+          const alert = document.createElement('div');
+          alert.className = 'lint-alert lint-warn';
+          alert.innerHTML = `
+            <span>⚠️ 추상적 표현 <strong>"${item.word}"</strong> 감지 → 시각적 묘사로 바꾸면 퀄리티가 올라갑니다.</span>
+            <button class="btn sm replace-abstract-btn" data-key="${key}" data-word="${item.word}" data-sug="${escapeHtml(item.suggestion)}">구체적 묘사로 변경</button>
+          `;
+          lintBox.appendChild(alert);
+        }
+      });
+
+      // 2) 부정문 감지 (긍정 프롬프트 내 no/without 등)
+      NEGATIVE_PATTERNS.forEach(pat => {
+        const matches = text.match(pat);
+        if (matches && matches.length > 0) {
+          const alert = document.createElement('div');
+          alert.className = 'lint-alert lint-danger';
+          alert.innerHTML = `
+            <span>🚫 긍정 프롬프트에 부정어(<strong>${escapeHtml(matches[0])}</strong>)가 포함됨 → 네거티브 칸으로 옮기세요!</span>
+            <button class="btn sm move-neg-btn" data-key="${key}" data-match="${escapeHtml(matches[0])}">네거티브로 이동</button>
+          `;
+          lintBox.appendChild(alert);
+        }
+      });
+
+      // 3) KREA2 모드에서 SD 괄호 가중치 경고
+      if (state.model === 'KREA2' && /\([^:]+:\d+(\.\d+)?\)/.test(text)) {
+        const alert = document.createElement('div');
+        alert.className = 'lint-alert lint-warn';
+        alert.innerHTML = `<span>💡 KREA2는 <code>(단어:1.2)</code> 괄호 가중치보다 <strong>1순위 앞쪽 배치</strong>가 더 자연스럽습니다.</span>`;
+        lintBox.appendChild(alert);
+      }
+    }
+
+    function renderOutputs() {
+      const pos = buildPromptForScene(state.activeIndex);
+      const neg = getFieldValue(state.activeIndex, 'negative').trim();
+
+      currentPositiveOutEl.textContent = pos || '(프롬프트를 입력하세요)';
+      currentNegativeOutEl.textContent = neg || '(네거티브 프롬프트 없음)';
+
+      // 1~12장 일괄 출력 (줄바꿈 구분)
+      const allLines = state.scenes.map((_, idx) => {
+        const p = buildPromptForScene(idx);
+        return `[${idx + 1}] ${p}`;
+      });
+      batchOutEl.textContent = allLines.join('\n');
+    }
+
+    function renderAll() {
+      renderModelTip();
+      renderSceneList();
+      renderPriorityFields();
+      renderOutputs();
+    }
+
+    // =========================================================================
+    // 5. 이벤트 바인딩
+    // =========================================================================
+    function bindPriorityEvents() {
+      // 텍스트 입력
+      document.querySelectorAll('.prio-input').forEach(el => {
+        el.addEventListener('input', (e) => {
+          const key = e.target.dataset.key;
+          setFieldValue(state.activeIndex, key, e.target.value);
+          runLinter(key, e.target.value);
+          renderSceneList();
+          renderOutputs();
+        });
+      });
+
+      // 공통 고정 체크박스
+      document.querySelectorAll('.lock-chk').forEach(chk => {
+        chk.addEventListener('change', (e) => {
+          const key = e.target.dataset.key;
+          state.locks[key] = e.target.checked;
+          if (e.target.checked) {
+            state.master[key] = state.scenes[state.activeIndex][key] || '';
+            state.scenes.forEach(sc => { sc[key] = state.master[key]; });
+          }
+          renderAll();
+        });
+      });
+
+      // 추천 칩 클릭
+      document.querySelectorAll('.add-chip').forEach(chip => {
+        chip.addEventListener('click', () => {
+          const key = chip.dataset.key;
+          const addVal = chip.dataset.val;
+          const cur = getFieldValue(state.activeIndex, key).trim();
+          const next = cur ? `${cur}, ${addVal}` : addVal;
+          setFieldValue(state.activeIndex, key, next);
+          renderAll();
+        });
+      });
+
+      // 가중치 버튼
+      document.querySelectorAll('.weight-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const key = btn.dataset.key;
+          const type = btn.dataset.type;
+          const textarea = document.querySelector(`.prio-input[data-key="${key}"]`);
+          const start = textarea.selectionStart;
+          const end = textarea.selectionEnd;
+          const text = textarea.value;
+
+          if (start === end) {
+            showToast('가중치를 줄 단어나 문장을 마우스로 먼저 드래그 선택하세요!');
+            return;
+          }
+
+          const selected = text.slice(start, end);
+          let wrapped = selected;
+          if (type === 'up') wrapped = `(${selected}:1.2)`;
+          if (type === 'down') wrapped = `[${selected}]`;
+          if (type === 'mj') wrapped = `${selected}::2`;
+
+          const updated = text.slice(0, start) + wrapped + text.slice(end);
+          setFieldValue(state.activeIndex, key, updated);
+          renderAll();
+        });
+      });
+
+      // 린터 자동 수정 버튼 (위임)
+      priorityFieldsEl.onclick = (e) => {
+        if (e.target.classList.contains('replace-abstract-btn')) {
+          const { key, word, sug } = e.target.dataset;
+          let cur = getFieldValue(state.activeIndex, key);
+          const reg = word === '추상적 한국어 형용사'
+            ? /(예쁜|아름다운|멋진|좋은)/g
+            : new RegExp(`\\b${word}\\b`, 'gi');
+          cur = cur.replace(reg, sug);
+          setFieldValue(state.activeIndex, key, cur);
+          showToast('구체적인 시각 묘사로 변경했습니다!');
+          renderAll();
+        }
+
+        if (e.target.classList.contains('move-neg-btn')) {
+          const { key, match } = e.target.dataset;
+          let cur = getFieldValue(state.activeIndex, key);
+          cur = cur.replace(match, '').replace(/,\s*,/g, ',').replace(/^,\s*|,\s*$/g, '').trim();
+          setFieldValue(state.activeIndex, key, cur);
+
+          // 네거티브 칸에 키워드 추출 추가
+          const cleanNeg = match.replace(/^(no|without|don't)\s+/i, '').trim();
+          const curNeg = getFieldValue(state.activeIndex, 'negative').trim();
+          const nextNeg = curNeg ? `${curNeg}, ${cleanNeg}` : cleanNeg;
+          setFieldValue(state.activeIndex, 'negative', nextNeg);
+
+          showToast(`"${cleanNeg}" 요소를 네거티브 프롬프트로 이동했습니다!`);
+          renderAll();
+        }
+      };
+    }
+
+    // 네거티브 프롬프트 입력 및 칩
+    negativeInputEl.addEventListener('input', (e) => {
+      setFieldValue(state.activeIndex, 'negative', e.target.value);
+      renderOutputs();
+    });
+
+    negLockEl.addEventListener('change', (e) => {
+      state.locks.negative = e.target.checked;
+      if (e.target.checked) {
+        state.master.negative = state.scenes[state.activeIndex].negative || '';
+        state.scenes.forEach(sc => { sc.negative = state.master.negative; });
+      }
+      renderAll();
+    });
+
+    document.querySelectorAll('#negChips .chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        const addVal = chip.dataset.neg;
+        const cur = getFieldValue(state.activeIndex, 'negative').trim();
+        const next = cur ? `${cur}, ${addVal}` : addVal;
+        setFieldValue(state.activeIndex, 'negative', next);
+        renderAll();
+      });
+    });
+
+    // 헤더 모델 & 포맷 선택
+    document.querySelectorAll('#modelSelector .seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#modelSelector .seg-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.model = btn.dataset.model;
+
+        // 모델 특성에 맞는 기본 포맷 자동 추천
+        if (state.model === 'KREA2') {
+          setFormat('natural');
+        } else {
+          setFormat('keyword');
+        }
+        renderAll();
+      });
+    });
+
+    function setFormat(fmt) {
+      state.format = fmt;
+      document.querySelectorAll('#formatSelector .seg-btn').forEach(b => {
+        b.classList.toggle('active-teal', b.dataset.format === fmt);
+      });
+    }
+
+    document.querySelectorAll('#formatSelector .seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        setFormat(btn.dataset.format);
+        renderAll();
+      });
+    });
+
+    // =========================================================================
+    // 6. 12장 시퀀스 관리 로직
+    // =========================================================================
+    function createEmptySceneFromMaster() {
+      return {
+        subject: state.locks.subject ? state.master.subject : '',
+        action: '',
+        environment: '',
+        camera: '',
+        lighting: state.locks.lighting ? state.master.lighting : '',
+        style: state.locks.style ? state.master.style : '',
+        negative: state.locks.negative ? state.master.negative : ''
+      };
+    }
+
+    function deleteScene(idx) {
+      if (state.scenes.length <= 1) return;
+      state.scenes.splice(idx, 1);
+      if (state.activeIndex >= state.scenes.length) {
+        state.activeIndex = state.scenes.length - 1;
+      }
+      renderAll();
+    }
+
+    document.getElementById('addSceneBtn').addEventListener('click', () => {
+      if (state.scenes.length >= MAX_SCENES) {
+        showToast('최대 12장까지만 연속 생성할 수 있습니다.');
+        return;
+      }
+      state.scenes.push(createEmptySceneFromMaster());
+      state.activeIndex = state.scenes.length - 1;
+      renderAll();
+    });
+
+    document.getElementById('dupSceneBtn').addEventListener('click', () => {
+      if (state.scenes.length >= MAX_SCENES) {
+        showToast('최대 12장까지만 연속 생성할 수 있습니다.');
+        return;
+      }
+      const copy = { ...state.scenes[state.activeIndex] };
+      state.scenes.splice(state.activeIndex + 1, 0, copy);
+      state.activeIndex += 1;
+      renderAll();
+      showToast('현재 장면을 복제했습니다.');
+    });
+
+    document.getElementById('inheritPrevBtn').addEventListener('click', () => {
+      if (state.activeIndex === 0) {
+        showToast('1번 장면에는 이전 장면이 없습니다.');
+        return;
+      }
+      const prev = state.scenes[state.activeIndex - 1];
+      ['action', 'environment', 'camera'].forEach(k => {
+        if (!state.locks[k]) state.scenes[state.activeIndex][k] = prev[k];
+      });
+      renderAll();
+      showToast('이전 장면의 행동/배경/구도를 이어받았습니다.');
+    });
+
+    // 12장 한번에 채우기 (연속적인 카메라/동작 변화 템플릿 적용)
+    document.getElementById('fill12Btn').addEventListener('click', () => {
+      const base = state.scenes[state.activeIndex];
+      const progressionActions = [
+        'standing still and looking gently at the camera',
+        'smiling softly and taking a small step forward',
+        'turning slightly to the side, looking out toward the light',
+        'reaching out a hand gently',
+        'walking slowly along the path',
+        'pausing and looking up with curiosity',
+        'laughing naturally with eyes slightly squinted',
+        'sitting down comfortably and resting chin on hand',
+        'looking back over the shoulder',
+        'holding a warm cup with both hands',
+        'closing eyes peacefully feeling the breeze',
+        'standing in silhouette looking toward the horizon'
+      ];
+      const progressionCameras = [
+        'wide establishing shot, 24mm lens',
+        'medium full shot, eye-level',
+        'medium shot, 50mm lens, shallow depth of field',
+        'close-up shot focusing on expression',
+        'tracking side-angle shot',
+        'low-angle hero shot',
+        'intimate close-up portrait, 85mm bokeh',
+        'over-the-shoulder perspective',
+        'medium close-up, dynamic framing',
+        'tight detail shot on hands and face',
+        'soft-focus portrait shot',
+        'wide cinematic ending shot, 35mm'
+      ];
+
+      while (state.scenes.length < MAX_SCENES) {
+        const idx = state.scenes.length;
+        state.scenes.push({
+          subject: state.locks.subject ? state.master.subject : base.subject,
+          action: progressionActions[idx % progressionActions.length],
+          environment: base.environment,
+          camera: progressionCameras[idx % progressionCameras.length],
+          lighting: state.locks.lighting ? state.master.lighting : base.lighting,
+          style: state.locks.style ? state.master.style : base.style,
+          negative: state.locks.negative ? state.master.negative : base.negative
+        });
+      }
+      renderAll();
+      showToast('12장 연속 시퀀스를 자동으로 구성했습니다!');
+    });
+
+    // 예시 불러오기
+    document.getElementById('loadSampleBtn').addEventListener('click', () => {
+      state.master.subject = 'a golden retriever puppy with fluffy golden fur, bright dark eyes';
+      state.master.lighting = 'warm morning sunlight streaming through window, soft pastel tones';
+      state.master.style = 'photorealistic photography, 8k raw photo, shallow depth of field';
+      state.scenes[state.activeIndex] = {
+        subject: state.master.subject,
+        action: 'sitting on a wooden floor and tilting head curiously',
+        environment: 'in a cozy sunlit living room with a woven rug',
+        camera: 'eye-level close-up, 50mm lens, creamy bokeh',
+        lighting: state.master.lighting,
+        style: state.master.style,
+        negative: state.master.negative
+      };
+      renderAll();
+      showToast('예시 프롬프트를 불러왔습니다.');
+    });
+
+    // =========================================================================
+    // 7. 복사 및 다운로드 기능
+    // =========================================================================
+    document.getElementById('copyCurrentBtn').addEventListener('click', () => {
+      const pos = buildPromptForScene(state.activeIndex);
+      navigator.clipboard.writeText(pos).then(() => showToast('현재 장면 프롬프트를 복사했습니다!'));
+    });
+
+    document.getElementById('copyAllBtn').addEventListener('click', () => {
+      // ComfyUI Batch용 순수 줄바꿈 텍스트 복사
+      const lines = state.scenes.map((_, idx) => buildPromptForScene(idx)).join('\n');
+      navigator.clipboard.writeText(lines).then(() => showToast(`총 ${state.scenes.length}장 프롬프트를 일괄 복사했습니다!`));
+    });
+
+    document.getElementById('downloadTxtBtn').addEventListener('click', () => {
+      const lines = state.scenes.map((_, idx) => buildPromptForScene(idx)).join('\n');
+      downloadFile(`comfyui_${state.model.toLowerCase()}_12seq.txt`, lines, 'text/plain');
+    });
+
+    document.getElementById('downloadJsonBtn').addEventListener('click', () => {
+      const payload = {
+        model: state.model,
+        format: state.format,
+        scenes: state.scenes.map((_, idx) => ({
+          frame: idx + 1,
+          positive: buildPromptForScene(idx),
+          negative: getFieldValue(idx, 'negative')
+        }))
+      };
+      downloadFile(`comfyui_${state.model.toLowerCase()}_12seq.json`, JSON.stringify(payload, null, 2), 'application/json');
+    });
+
+    function downloadFile(filename, content, type) {
+      const blob = new Blob([content], { type });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // 초기 실행
+    renderAll();
+  </script>
+</body>
+</html>
