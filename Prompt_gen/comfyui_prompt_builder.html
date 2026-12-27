@@ -391,6 +391,75 @@
       opacity: 1;
       transform: translateY(0);
     }
+
+    /* 상단 오디오 분석 & 듀얼 스타일 추천 섹션 */
+    .audio-section {
+      max-width: 1440px;
+      margin: 18px auto 0;
+      padding: 0 24px;
+    }
+    .audio-card {
+      background: linear-gradient(135deg, #171c28 0%, #141923 100%);
+      border: 1px solid #2e384d;
+      border-radius: var(--radius);
+      padding: 16px 20px;
+    }
+    .audio-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .audio-metrics {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .metric-pill {
+      background: #10141d;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .metric-pill strong { color: #fff; }
+    .dual-styles {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-top: 14px;
+    }
+    @media (max-width: 900px) {
+      .dual-styles { grid-template-columns: 1fr; }
+    }
+    .style-card {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .style-card.match { border-color: rgba(45, 212, 191, 0.45); }
+    .style-card.opposite { border-color: rgba(245, 158, 11, 0.45); }
+    .style-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .style-meta {
+      font-size: 0.78rem;
+      color: #cbd5e1;
+      background: #121620;
+      border-radius: 8px;
+      padding: 8px 10px;
+      line-height: 1.55;
+    }
   </style>
 </head>
 <body>
@@ -414,6 +483,31 @@
       </div>
     </div>
   </header>
+
+  <!-- 상단: 노래 로딩 & 자동 분석 -> 일치/정반대 듀얼 스타일 추천 -->
+  <section class="audio-section">
+    <div class="audio-card">
+      <div class="audio-top">
+        <div>
+          <div style="font-weight:700; font-size:0.98rem; display:flex; align-items:center; gap:8px;">
+            🎵 노래 기반 스타일 자동 분석기
+            <span class="badge teal" id="audioStatusBadge">MP3 / WAV / M4A 대기 중</span>
+          </div>
+          <div style="font-size:0.8rem; color:var(--muted); margin-top:2px;">
+            노래를 불러오면 템포(BPM)·에너지·음색 밝기를 분석해 <strong>① 노래와 일치하는 스타일</strong>과 <strong>② 정반대 반전 스타일</strong> 2가지를 제안합니다.
+          </div>
+        </div>
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <input type="file" id="audioFileInput" accept="audio/*" style="display:none;" />
+          <button class="btn primary" id="uploadAudioBtn">📂 노래 파일 불러오기</button>
+          <audio id="audioPlayer" controls style="height:34px; display:none;"></audio>
+        </div>
+      </div>
+
+      <div class="audio-metrics" id="audioMetrics" style="display:none;"></div>
+      <div class="dual-styles" id="dualStylesContainer" style="display:none;"></div>
+    </div>
+  </section>
 
   <main class="container">
     <!-- 좌측 패널: 12장 연속 시퀀스 관리 -->
@@ -1379,6 +1473,325 @@
 
     // 초기 실행
     renderAll();
+
+    // =========================================================================
+    // 8. 노래 로딩 & 오디오 분석 -> 일치 / 정반대 듀얼 스타일 생성
+    // =========================================================================
+    const audioFileInputEl = document.getElementById('audioFileInput');
+    const uploadAudioBtnEl = document.getElementById('uploadAudioBtn');
+    const audioPlayerEl = document.getElementById('audioPlayer');
+    const audioStatusBadgeEl = document.getElementById('audioStatusBadge');
+    const audioMetricsEl = document.getElementById('audioMetrics');
+    const dualStylesContainerEl = document.getElementById('dualStylesContainer');
+
+    let analyzedAudioStyles = null;
+
+    uploadAudioBtnEl.addEventListener('click', () => audioFileInputEl.click());
+
+    audioFileInputEl.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+
+      // 미리듣기 연결
+      const objUrl = URL.createObjectURL(file);
+      audioPlayerEl.src = objUrl;
+      audioPlayerEl.style.display = 'block';
+
+      audioStatusBadgeEl.textContent = '🔄 오디오 분석 중...';
+      try {
+        const metrics = await analyzeAudioFile(file);
+        analyzedAudioStyles = buildDualStylesFromAudio(metrics, file.name);
+        renderAudioAnalysisUI(metrics, analyzedAudioStyles);
+        audioStatusBadgeEl.textContent = `✅ 분석 완료 (${file.name})`;
+        showToast('노래 분석 완료! 일치/정반대 스타일 2가지를 생성했습니다.');
+      } catch (err) {
+        console.error(err);
+        audioStatusBadgeEl.textContent = '❌ 분석 실패 (지원되지 않는 오디오 형식)';
+        showToast('오디오 파일을 디코딩할 수 없습니다. MP3 또는 WAV 파일을 시도해 주세요.');
+      }
+    });
+
+    async function analyzeAudioFile(file) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      const ctx = new AudioCtx();
+      try {
+        const arrayBuf = await file.arrayBuffer();
+        const audioBuf = await ctx.decodeAudioData(arrayBuf);
+
+        const ch0 = audioBuf.getChannelData(0);
+        const sr = audioBuf.sampleRate;
+        const duration = audioBuf.duration;
+
+        // 1) 전체 에너지(RMS) & 12구간 에너지 + Zero-Crossing Rate(밝기 지표)
+        const totalSamples = ch0.length;
+        const step = Math.max(1, Math.floor(totalSamples / 180000)); // 속도 최적화 샘플링
+        let sumSq = 0;
+        let zcrCount = 0;
+        let prevSample = 0;
+        let sampledCount = 0;
+
+        for (let i = 0; i < totalSamples; i += step) {
+          const s = ch0[i];
+          sumSq += s * s;
+          if ((s >= 0 && prevSample < 0) || (s < 0 && prevSample >= 0)) zcrCount++;
+          prevSample = s;
+          sampledCount++;
+        }
+
+        const rms = Math.sqrt(sumSq / Math.max(1, sampledCount));
+        const energyPct = Math.min(100, Math.round((rms / 0.28) * 100));
+        const zcrRatio = zcrCount / Math.max(1, sampledCount);
+        const brightnessPct = Math.min(100, Math.round((zcrRatio / 0.18) * 100));
+
+        // 2) 12구간별 에너지 프로파일 (12장 시퀀스 강약 전개용)
+        const segmentEnergies = [];
+        const segLen = Math.floor(totalSamples / 12);
+        for (let seg = 0; seg < 12; seg++) {
+          const start = seg * segLen;
+          const end = Math.min(totalSamples, start + segLen);
+          let segSq = 0;
+          let cnt = 0;
+          const segStep = Math.max(1, Math.floor((end - start) / 4000));
+          for (let j = start; j < end; j += segStep) {
+            segSq += ch0[j] * ch0[j];
+            cnt++;
+          }
+          segmentEnergies.push(Math.sqrt(segSq / Math.max(1, cnt)));
+        }
+
+        // 3) 간이 BPM 추정 (초당 약 25프레임 에너지 피크 간격 분석)
+        const frameSize = Math.floor(sr * 0.04);
+        const frames = [];
+        const analyzeStart = Math.floor(totalSamples * 0.15);
+        const analyzeEnd = Math.min(totalSamples, analyzeStart + sr * 45); // 중앙 45초 구간
+        for (let i = analyzeStart; i + frameSize < analyzeEnd; i += frameSize) {
+          let e = 0;
+          for (let k = 0; k < frameSize; k += 8) e += ch0[i + k] * ch0[i + k];
+          frames.push(e);
+        }
+
+        const avgFrame = frames.reduce((a, b) => a + b, 0) / Math.max(1, frames.length);
+        const peaks = [];
+        for (let i = 1; i < frames.length - 1; i++) {
+          if (frames[i] > avgFrame * 1.35 && frames[i] > frames[i - 1] && frames[i] >= frames[i + 1]) {
+            if (peaks.length === 0 || (i - peaks[peaks.length - 1]) >= 6) {
+              peaks.push(i);
+            }
+          }
+        }
+
+        let bpm = 105;
+        if (peaks.length >= 4) {
+          const intervals = [];
+          for (let i = 1; i < peaks.length; i++) {
+            const sec = (peaks[i] - peaks[i - 1]) * 0.04;
+            const cand = 60 / sec;
+            if (cand >= 65 && cand <= 175) intervals.push(cand);
+          }
+          if (intervals.length > 0) {
+            intervals.sort((a, b) => a - b);
+            bpm = Math.round(intervals[Math.floor(intervals.length / 2)]);
+          }
+        }
+
+        return { duration, bpm, energyPct, brightnessPct, segmentEnergies };
+      } finally {
+        ctx.close();
+      }
+    }
+
+    function buildDualStylesFromAudio(m) {
+      const isFast = m.bpm >= 115;
+      const isEnergetic = m.energyPct >= 55;
+      const isBright = m.brightnessPct >= 48;
+
+      let moodLabel = '';
+      let match = null;
+      let opposite = null;
+
+      if (isFast && isEnergetic && isBright) {
+        moodLabel = '⚡ 빠르고 화려하며 에너지 넘치는 업템포';
+        match = {
+          tag: '① 노래와 정확히 일치하는 스타일',
+          name: '비비드 네온 팝 & 다이내믹 시네마틱',
+          reason: `빠른 템포(${m.bpm} BPM)와 높은 에너지(${m.energyPct}%), 밝은 음색(${m.brightnessPct}%)에 맞춘 화려하고 역동적인 비주얼`,
+          action: '춤추듯 역동적으로 움직이며 환하게 웃고 있는 모습',
+          environment: '화려한 네온 조명이 빛나는 도심 페스티벌 야경',
+          camera: '역동적인 로우앵글 와이드 24mm 샷, 트래킹 모션',
+          lighting: '선명한 네온 림 라이트, 강렬한 비비드 컬러 팔레트, 눈부신 빛 번짐',
+          style: '하이퍼리얼 시네마틱 실사 사진, 선명한 색감, 8k 언리얼 엔진 감성'
+        };
+        opposite = {
+          tag: '② 노래와 정반대되는 반전 스타일',
+          name: '고요한 새벽 파스텔 수채화 & 정적 미학',
+          reason: '신나고 격렬한 비트와 정반대로, 시간을 멈춘 듯 차분하고 몽환적인 여백의 미로 역설적 감성 연출',
+          action: '창가에 멍하니 앉아 조용히 눈을 감고 있는 정적인 모습',
+          environment: '아무도 없는 새벽의 고요한 도서관과 빗방울 맺힌 창밖',
+          camera: '고정된 눈높이 미디엄 샷, 얕은 심도, 부드러운 보케',
+          lighting: '차분한 새벽 푸른빛, 부드러운 확산광, 낮은 채도의 파스텔 톤',
+          style: '투명한 수채화 일러스트, 질감 있는 종이, 잔잔한 동화풍 색감'
+        };
+      } else if (isFast && isEnergetic && !isBright) {
+        moodLabel = '🔥 묵직하고 강렬한 다크 비트';
+        match = {
+          tag: '① 노래와 정확히 일치하는 스타일',
+          name: '다크 사이버펑크 & 강렬한 로우키 누아르',
+          reason: `빠른 비트(${m.bpm} BPM)와 묵직한 저음(${m.brightnessPct}% 밝기)에 어울리는 어둡고 웅장한 긴장감`,
+          action: '비장한 표정으로 빗속을 빠르게 걸어가는 모습',
+          environment: '비 내리는 밤의 젖은 아스팔트와 안개 낀 사이버펑크 뒷골목',
+          camera: '타이트한 클로즈업과 기울어진 더치 앵글, 35mm 아나모픽 렌즈',
+          lighting: '강렬한 명암 대비(Chiaroscuro), 차가운 블루와 붉은 네온 역광',
+          style: '다크 시네마틱 실사 영화 스틸컷, 35mm 필름 그레인, 거친 질감'
+        };
+        opposite = {
+          tag: '② 노래와 정반대되는 반전 스타일',
+          name: '햇살 가득한 피크닉 & 따뜻한 픽사 3D',
+          reason: '무겁고 어두운 사운드와 정반대로, 한낮의 해맑고 순수한 동심 세계를 배치해 아이러니한 매력 극대화',
+          action: '풀밭 위에서 꽃을 들고 해맑게 뛰어노는 모습',
+          environment: '하얀 구름이 떠 있는 화창한 봄날의 초원과 작은 오두막',
+          camera: '부드러운 아이레벨 풀 샷, 밝고 개방감 있는 구도',
+          lighting: '따뜻한 정오의 자연광, 포근한 옐로우와 민트 파스텔 색감',
+          style: '따뜻한 3D 픽사 애니메이션 스타일, 부드러운 셰이딩, 옥테인 렌더'
+        };
+      } else if (!isFast && !isBright) {
+        moodLabel = '🌙 느리고 깊고 차분한 멜로디';
+        match = {
+          tag: '① 노래와 정확히 일치하는 스타일',
+          name: '감성 아날로그 필름 & 딥 블루 멜랑콜리',
+          reason: `느린 호흡(${m.bpm} BPM)과 차분한 음색(${m.energyPct}% 에너지)에 스며드는 서정적이고 깊은 여운`,
+          action: '고개를 살짝 숙인 채 잔잔한 표정으로 허공을 바라보는 모습',
+          environment: '노을이 진 뒤 푸른빛이 감도는 조용한 바닷가 방파제',
+          camera: '여백이 넓은 와이드 샷에서 서서히 다가가는 85mm 인물 클로즈업',
+          lighting: '해 질 녘 블루아워 조명, 은은한 가로등 불빛, 차분한 저채도 색감',
+          style: '감성적인 35mm 아날로그 필름 사진, 자연스러운 입자감, 서정적 무드'
+        };
+        opposite = {
+          tag: '② 노래와 정반대되는 반전 스타일',
+          name: '화려한 팝아트 & 눈부신 한낮의 카니발',
+          reason: '느리고 쓸쓸한 선율 위에 정반대의 과감한 원색과 축제의 에너지를 얹어 강렬한 시각적 반전 부여',
+          action: '두 팔을 크게 벌리고 색종이 가루 속에서 활짝 웃는 모습',
+          environment: '화려한 깃발과 색색의 조명이 가득한 한낮의 야외 카니발 광장',
+          camera: '역동적인 24mm 광각 로우앵글 샷, 선명한 피사체',
+          lighting: '강렬하고 화사한 태양광, 선명한 고채도 팝 컬러 팔레트',
+          style: '선명한 모던 팝아트 일러스트, 굵은 외곽선, 화려한 그래픽 노블 스타일'
+        };
+      } else {
+        moodLabel = '☀️ 부드럽고 따뜻한 미디엄 템포';
+        match = {
+          tag: '① 노래와 정확히 일치하는 스타일',
+          name: '골든아워 어쿠스틱 & 내추럴 시네마',
+          reason: `편안한 템포(${m.bpm} BPM)와 균형 잡힌 밝기(${m.brightnessPct}%)에 맞춘 포근하고 자연스러운 일상 감성`,
+          action: '부드럽게 미소 지으며 따뜻한 음료를 손에 쥐고 있는 모습',
+          environment: '오후의 긴 햇살이 들어오는 우드 톤의 아늑한 카페 창가',
+          camera: '눈높이 미디엄 샷, 50mm 렌즈, 부드러운 배경 흐림(보케)',
+          lighting: '황금시간대 따뜻한 자연광, 부드러운 림 라이트, 포근한 베이지 톤',
+          style: '내추럴 라이프스타일 실사 사진, 부드러운 피부 질감, 코닥 포트라 필름 색감'
+        };
+        opposite = {
+          tag: '② 노래와 정반대되는 반전 스타일',
+          name: '차가운 미래도시 SF & 메탈릭 모노크롬',
+          reason: '따뜻하고 포근한 곡 분위기와 정반대로, 차갑고 기하학적인 무채색 SF 세계관으로 낯선 긴장감 연출',
+          action: '무표정한 얼굴로 차가운 유리벽 너머 우주를 응시하는 모습',
+          environment: '금속과 유리로만 이루어진 미니멀한 미래형 우주 정거장 내부',
+          camera: '완벽한 좌우 대칭 구도, 초광각 18mm 샷, 깊은 피사계 심도',
+          lighting: '차가운 형광 화이트와 실버 메탈릭 조명, 무채색 모노톤 색감',
+          style: '초정밀 SF 컨셉아트, 차가운 메탈릭 3D 렌더링, 날카로운 디테일'
+        };
+      }
+
+      return { moodLabel, match, opposite };
+    }
+
+    function renderAudioAnalysisUI(m, styles) {
+      audioMetricsEl.style.display = 'flex';
+      audioMetricsEl.innerHTML = `
+        <div class="metric-pill">⏱️ 길이: <strong>${Math.floor(m.duration / 60)}분 ${Math.round(m.duration % 60)}초</strong></div>
+        <div class="metric-pill">🥁 추정 템포: <strong>${m.bpm} BPM</strong></div>
+        <div class="metric-pill">⚡ 에너지: <strong>${m.energyPct}%</strong></div>
+        <div class="metric-pill">✨ 음색 밝기: <strong>${m.brightnessPct}%</strong></div>
+        <div class="metric-pill">🎼 감지된 분위기: <strong>${styles.moodLabel}</strong></div>
+      `;
+
+      dualStylesContainerEl.style.display = 'grid';
+      dualStylesContainerEl.innerHTML = [
+        { key: 'match', cls: 'match', data: styles.match },
+        { key: 'opposite', cls: 'opposite', data: styles.opposite }
+      ].map(item => `
+        <div class="style-card ${item.cls}">
+          <div class="style-card-head">
+            <div>
+              <div style="font-size:0.75rem; color:${item.key === 'match' ? '#5eead4' : '#fcd34d'}; font-weight:700;">${item.data.tag}</div>
+              <div style="font-size:0.95rem; font-weight:700; margin-top:2px;">${item.data.name}</div>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button class="btn sm ${item.key === 'match' ? 'teal' : 'primary'} apply-audio-style-btn" data-type="${item.key}" data-seq="false">현재 컷 적용</button>
+              <button class="btn sm apply-audio-style-btn" data-type="${item.key}" data-seq="true">12장 연속 적용</button>
+            </div>
+          </div>
+          <div style="font-size:0.78rem; color:var(--muted);">${item.data.reason}</div>
+          <div class="style-meta">
+            <strong>• 2순위(행동):</strong> ${item.data.action}<br/>
+            <strong>• 3순위(배경):</strong> ${item.data.environment}<br/>
+            <strong>• 4순위(구도):</strong> ${item.data.camera}<br/>
+            <strong>• 5순위(조명):</strong> ${item.data.lighting}<br/>
+            <strong>• 6순위(화풍):</strong> ${item.data.style}
+          </div>
+        </div>
+      `).join('');
+
+      document.querySelectorAll('.apply-audio-style-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const type = btn.dataset.type;
+          const make12 = btn.dataset.seq === 'true';
+          applyAudioStyleToPrompts(analyzedAudioStyles[type], make12);
+        });
+      });
+    }
+
+    function applyAudioStyleToPrompts(styleObj, make12) {
+      // 5순위(조명), 6순위(화풍)은 공통 마스터에도 반영
+      if (state.locks.lighting) state.master.lighting = styleObj.lighting;
+      if (state.locks.style) state.master.style = styleObj.style;
+
+      const cur = state.scenes[state.activeIndex];
+      cur.action = styleObj.action;
+      cur.environment = styleObj.environment;
+      cur.camera = styleObj.camera;
+      cur.lighting = styleObj.lighting;
+      cur.style = styleObj.style;
+
+      if (state.locks.lighting) state.scenes.forEach(s => s.lighting = styleObj.lighting);
+      if (state.locks.style) state.scenes.forEach(s => s.style = styleObj.style);
+
+      if (make12) {
+        // 12장 시퀀스 전체에 해당 스타일 기반의 연속 구도/행동 변주 적용
+        const camVariations = [
+          '와이드 설정 샷, 24mm 렌즈', '눈높이 미디엄 풀 샷', '미디엄 샷, 50mm 렌즈',
+          '표정에 집중한 클로즈업', '측면 트래킹 샷', '역동적인 로우앵글 샷',
+          '85mm 인물 클로즈업, 부드러운 보케', '어깨 너머 시점 샷', '대각선 시네마틱 프레이밍',
+          '손과 시선을 담은 디테일 샷', '소프트 포커스 감성 샷', '여운이 남는 와이드 엔딩 샷'
+        ];
+        const baseSubject = state.locks.subject ? state.master.subject : cur.subject;
+        const baseNeg = state.locks.negative ? state.master.negative : cur.negative;
+
+        state.scenes = Array.from({ length: MAX_SCENES }, (_, i) => ({
+          subject: baseSubject,
+          action: i === 0 ? styleObj.action : `${styleObj.action}, 장면 ${i + 1}의 자연스러운 이어지는 움직임`,
+          environment: styleObj.environment,
+          camera: `${styleObj.camera}, ${camVariations[i]}`,
+          lighting: styleObj.lighting,
+          style: styleObj.style,
+          negative: baseNeg
+        }));
+        state.activeIndex = 0;
+      }
+
+      renderAll();
+      if (state.autoTranslate) {
+        translateAllPending(false);
+      }
+      showToast(make12 ? `"${styleObj.name}" 스타일로 12장 연속 시퀀스를 생성했습니다!` : `"${styleObj.name}" 스타일을 적용했습니다!`);
+    }
   </script>
 </body>
 </html>
