@@ -9,17 +9,25 @@ import { stageManager } from './stage.js';
 import { getBaseRenderers, getOverlayRenderers, getRendererById } from '../renderer/registry.js';
 import { srtMakerTool } from '../tools/srt-maker-tool.js';
 import { formatPlayTime } from './utils.js';
+import { getAllPresets, saveCurrentAsPreset, deleteUserPreset, applyPresetById } from './presets.js';
 
 export function initUI() {
   renderModeButtons();
   renderOverlayToggles();
   renderPlaylist();
+  initMasterPresets();
   renderModeControls(store.getState().activeBaseMode);
   bindGlobalControls();
   bindPlaybar();
 
   eventBus.on('mode:baseChanged', (state) => {
     renderModeControls(state.activeBaseMode);
+    syncLeftModeButtons(state.activeBaseMode);
+  });
+
+  eventBus.on('preset:applied', (state) => {
+    renderOverlayToggles();
+    syncPostFxAndGlobalUI(state);
   });
 
   eventBus.on('playlist:updated', () => renderPlaylist());
@@ -283,6 +291,82 @@ function bindGlobalControls() {
     };
     rEl?.addEventListener('input', (e) => update(e.target.value));
     nEl?.addEventListener('change', (e) => update(e.target.value));
+  });
+}
+
+function syncLeftModeButtons(activeId) {
+  document.querySelectorAll('#baseModeList .sketch-btn').forEach((el) => {
+    el.classList.toggle('active', el.dataset.mode === activeId);
+  });
+}
+
+function syncPostFxAndGlobalUI(state) {
+  const g = state.audioGain ?? 1.5;
+  const gR = document.getElementById('globalGain');
+  const gV = document.getElementById('globalGainVal');
+  if (gR) gR.value = g;
+  if (gV) gV.value = g;
+
+  const pfx = state.postFX || {};
+  const lutEl = document.getElementById('pfxLut');
+  const lbEl = document.getElementById('pfxLetterbox');
+  if (lutEl && pfx.lut) lutEl.value = pfx.lut;
+  if (lbEl && pfx.letterbox) lbEl.value = pfx.letterbox;
+
+  [
+    ['pfxBloom', 'pfxBloomVal', pfx.bloom],
+    ['pfxCam', 'pfxCamVal', pfx.cameraMotion],
+    ['pfxRgb', 'pfxRgbVal', pfx.rgbSplit],
+    ['pfxGrain', 'pfxGrainVal', pfx.filmGrain],
+  ].forEach(([rId, nId, val]) => {
+    if (val === undefined) return;
+    const rEl = document.getElementById(rId);
+    const nEl = document.getElementById(nId);
+    if (rEl) rEl.value = val;
+    if (nEl) nEl.value = val;
+  });
+}
+
+function initMasterPresets() {
+  const sel = document.getElementById('masterPresetSelect');
+  const btnSave = document.getElementById('btnPresetSave');
+  const btnDel = document.getElementById('btnPresetDelete');
+  if (!sel) return;
+
+  const refreshOptions = (selectedId = '') => {
+    const presets = getAllPresets();
+    sel.innerHTML = '<option value="">-- 무드 프리셋 선택 (원클릭 적용) --</option>';
+    presets.forEach((p) => {
+      const opt = document.createElement('option');
+      opt.value = p.id;
+      opt.textContent = p.name;
+      if (p.id === selectedId) opt.selected = true;
+      sel.appendChild(opt);
+    });
+  };
+
+  refreshOptions();
+
+  sel.addEventListener('change', (e) => {
+    const id = e.target.value;
+    if (id) applyPresetById(id);
+  });
+
+  btnSave?.addEventListener('click', () => {
+    const name = window.prompt('현재 세팅을 저장할 프리셋 이름을 입력하세요:', '나만의 무드');
+    if (!name) return;
+    const saved = saveCurrentAsPreset(name);
+    if (saved) refreshOptions(saved.id);
+  });
+
+  btnDel?.addEventListener('click', () => {
+    const id = sel.value;
+    if (!id || !id.startsWith('user_')) {
+      window.alert('기본 제공 프리셋은 삭제할 수 없습니다. [내 프리셋]을 선택한 뒤 삭제하세요.');
+      return;
+    }
+    deleteUserPreset(id);
+    refreshOptions('');
   });
 }
 
