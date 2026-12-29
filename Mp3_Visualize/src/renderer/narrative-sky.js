@@ -80,8 +80,9 @@ export class NarrativeSkyRenderer extends BaseRenderer {
           { value: 'energyDriven', label: '음악 에너지 중심 (맑음 ↔ 폭풍/노을)' },
         ],
       },
-      { key: 'godRayPower', type: 'range', label: '빛내림 (God Rays)', min: 0.0, max: 2.0, step: 0.1, default: 1.1 },
-      { key: 'lightningPower', type: 'range', label: '절정 구름 번개 강도', min: 0.0, max: 1.5, step: 0.1, default: 0.8 },
+      { key: 'cloudDistance', type: 'range', label: '구름과의 거리 (Distance)', min: 0.35, max: 2.5, step: 0.05, default: 1.0 },
+      { key: 'godRayPower', type: 'range', label: '빛내림 (God Rays)', min: 0.0, max: 2.0, step: 0.1, default: 1.0 },
+      { key: 'lightningPower', type: 'range', label: '번개 강도 (0=끄기)', min: 0.0, max: 1.5, step: 0.1, default: 0.0 },
       { key: 'narrativeSpeed', type: 'range', label: '바람/서사 감도', min: 0.3, max: 2.0, step: 0.1, default: 1.0 },
       { key: 'bgBlend', type: 'range', label: '배경 이미지 합성도', min: 0.0, max: 0.9, step: 0.05, default: 0.35 },
     ];
@@ -138,6 +139,8 @@ export class NarrativeSkyRenderer extends BaseRenderer {
       uniform float u_energy;
       uniform float u_cloudMix; // 0: 새털(Cirrus) -> 0.5: 뭉게(FBM) -> 1.0: 적란운(Billow)
       uniform float u_density;
+      uniform float u_cloudDistance;
+      uniform float u_songSeed;
       uniform float u_godRayPower;
       uniform float u_lightning;
       uniform float u_starVis;
@@ -212,34 +215,35 @@ export class NarrativeSkyRenderer extends BaseRenderer {
 
       void main() {
         vec2 st = (gl_FragCoord.xy - 0.5 * u_resolution) / u_resolution.y;
-        float horizonOffset = max(0.001, st.y + 0.38);
-        vec2 skyCoord = vec2(st.x / horizonOffset, 1.0 / horizonOffset);
-        vec2 baseUV = skyCoord * 0.38;
+        // 지평선 절단 없는 순수 하늘 천정(Upward Sky) 투영 + 구름 거리 연동
+        vec2 skyCoord = st / (1.0 - clamp(st.y, -0.5, 0.5) * 0.36);
+        float distScale = mix(0.22, 1.35, clamp((u_cloudDistance - 0.35) / 2.15, 0.0, 1.0));
+        vec2 baseUV = skyCoord * distScale + vec2(u_songSeed * 1.37, u_songSeed * 2.91);
 
         vec2 warp = vec2(
-          fbm(baseUV * 1.1 + vec2(2.3, 6.1)),
-          fbm(baseUV * 1.1 + vec2(8.1, 1.4))
+          fbm(baseUV * 1.1 + vec2(2.3 + u_songSeed, 6.1)),
+          fbm(baseUV * 1.1 + vec2(8.1, 1.4 + u_songSeed))
         ) * 0.55;
         vec2 warpedUV = baseUV + warp * 0.45;
 
         float accum = 0.0;
         for (int i = 0; i < 10; i++) {
           float fi = float(i) + 1.0;
-          vec2 off = vec2(sin(fi * 13.57) * 16.0, cos(fi * 27.89) * 16.0);
+          vec2 off = vec2(sin(fi * 13.57 + u_songSeed) * 16.0, cos(fi * 27.89 + u_songSeed) * 16.0);
           vec2 luv = warpedUV * (1.0 + (fi - 1.0) * 0.13) + off + vec2(u_time * (0.55 + fi * 0.05), u_time * 0.03);
           accum = max(accum, sampleCloudField(luv));
         }
 
         float thresh = mix(0.66, 0.22, clamp(u_density, 0.0, 1.0));
-        float bassExp = u_bass * 0.14;
+        float bassExp = u_bass * 0.12;
         float finalDensity = smoothstep(thresh - bassExp, thresh + 0.36, accum);
 
-        // 하늘 기본 그라데이션
-        float skyGrad = clamp(st.y + 0.5, 0.0, 1.0);
+        // 하늘 전체 그라데이션 (수평선 없이 전체가 맑고 깊은 하늘)
+        float skyGrad = clamp(v_uv.y, 0.0, 1.0);
         vec3 skyCol = mix(u_skyHorizon, u_skyZenith, skyGrad);
 
         // 밤하늘 별빛 (여명/밤하늘 서사 구간)
-        if (u_starVis > 0.02 && st.y > -0.25) {
+        if (u_starVis > 0.02) {
           vec2 starGrid = floor(gl_FragCoord.xy * 0.35);
           float starRand = hash(starGrid);
           if (starRand > 0.992) {
@@ -249,20 +253,20 @@ export class NarrativeSkyRenderer extends BaseRenderer {
         }
 
         // 태양 글로우 & 갓 레이 (God Rays)
-        vec2 sunPos = vec2(sin(u_time * 0.12) * 0.22, mix(-0.18, 0.22, u_sunHeight));
+        vec2 sunPos = vec2(sin(u_time * 0.12) * 0.22, mix(-0.08, 0.28, u_sunHeight));
         float sunDist = length(st - sunPos);
-        float sunHalo = exp(-sunDist * 2.8) * (0.38 + u_energy * 0.25);
+        float sunHalo = exp(-sunDist * 2.6) * (0.35 + u_energy * 0.22);
         skyCol += u_sunGlow * sunHalo;
 
-        // 방사형 갓 레이 샘플링 (태양 방향에서 구름 틈으로 빛줄기 투과)
+        // 방사형 갓 레이 샘플링
         float godRay = 0.0;
         if (u_godRayPower > 0.05) {
           vec2 rayDir = (sunPos - st) * 0.09;
           vec2 raySt = st;
           for (int r = 0; r < 6; r++) {
             raySt += rayDir;
-            float rHor = max(0.01, raySt.y + 0.38);
-            vec2 rUV = vec2(raySt.x / rHor, 1.0 / rHor) * 0.38 + vec2(u_time * 0.55, 0.0);
+            vec2 rCoord = raySt / (1.0 - clamp(raySt.y, -0.5, 0.5) * 0.36);
+            vec2 rUV = rCoord * distScale + vec2(u_time * 0.55 + u_songSeed * 1.37, u_songSeed * 2.91);
             float occ = smoothstep(thresh, thresh + 0.35, fbm(rUV));
             godRay += (1.0 - occ) * exp(-length(raySt - sunPos) * 1.4);
           }
@@ -294,23 +298,17 @@ export class NarrativeSkyRenderer extends BaseRenderer {
         float edgeGlow = pow(clamp(1.0 - abs(finalDensity - 0.5) * 2.0, 0.0, 1.0), 3.0) * 0.45;
 
         vec3 cloudCol = mix(u_cloudShadow, u_cloudLight, shadowFactor);
-        cloudCol += u_cloudLight * edgeGlow * (1.0 + u_bass * 0.6);
+        cloudCol += u_cloudLight * edgeGlow * (1.0 + u_bass * 0.5);
 
-        // 절정 구간 구름 내부 번개 (Sheet Lightning)
+        // 절정 구간 구름 내부 번개 (옵션 0이면 절대 실행 안됨)
         if (u_lightning > 0.01) {
           float boltNoise = smoothstep(0.42, 0.72, accum);
-          cloudCol += vec3(0.68, 0.85, 1.0) * u_lightning * boltNoise * 1.35;
+          cloudCol += vec3(0.68, 0.85, 1.0) * u_lightning * boltNoise * 1.25;
         }
 
-        float horFade = smoothstep(0.0, 0.22, horizonOffset);
-        float cloudAlpha = clamp(finalDensity * horFade * 0.96, 0.0, 1.0);
-
+        float cloudAlpha = clamp(finalDensity * 0.96, 0.0, 1.0);
         vec3 finalColor = mix(currentSky, cloudCol, cloudAlpha);
         finalColor += u_sunGlow * godRay * (1.0 - cloudAlpha * 0.55);
-
-        if (u_hasBgTexture <= 0.5) {
-          finalColor = mix(u_skyHorizon + u_sunGlow * sunHalo * 0.35, finalColor, horFade);
-        }
 
         gl_FragColor = vec4(clamp(finalColor, 0.0, 1.0), 1.0);
       }
@@ -336,7 +334,7 @@ export class NarrativeSkyRenderer extends BaseRenderer {
     this.uniforms = {};
     [
       'u_resolution', 'u_time', 'u_bass', 'u_energy', 'u_cloudMix', 'u_density',
-      'u_godRayPower', 'u_lightning', 'u_starVis', 'u_sunHeight', 'u_bgBlend',
+      'u_cloudDistance', 'u_songSeed', 'u_godRayPower', 'u_lightning', 'u_starVis', 'u_sunHeight', 'u_bgBlend',
       'u_skyZenith', 'u_skyHorizon', 'u_cloudLight', 'u_cloudShadow', 'u_sunGlow',
       'u_bgTexture', 'u_hasBgTexture', 'u_imageResolution',
     ].forEach((n) => {
@@ -430,9 +428,9 @@ export class NarrativeSkyRenderer extends BaseRenderer {
     this.smoothDensity += (targetBeatDensity - this.smoothDensity) * slowLerp;
     this.smoothBass += (bass - this.smoothBass) * 0.16;
 
-    // 절정 구간(energy > 0.68)에서 강한 비트 시 구름 내부 번개 트리거
-    const lightningCfg = params.lightningPower ?? 0.8;
-    if (lightningCfg > 0.05 && this.smoothEnergy > 0.66 && isBeat && bass > 0.52) {
+    // 절정 구간(energy > 0.68)에서 강한 비트 시 구름 내부 번개 트리거 (기본 0.0으로 꺼져 있음)
+    const lightningCfg = params.lightningPower ?? 0.0;
+    if (lightningCfg > 0.05 && this.smoothEnergy > 0.68 && isBeat && bass > 0.56) {
       this.lightningFlash = Math.max(this.lightningFlash, lightningCfg * 0.85);
     }
     this.lightningFlash *= Math.pow(0.84, dt * 60);
@@ -476,6 +474,13 @@ export class NarrativeSkyRenderer extends BaseRenderer {
     gl.viewport(0, 0, this.glCanvas.width, this.glCanvas.height);
     gl.useProgram(this.program);
 
+    // 노래별 고유 지문(곡 길이·이름 해시)으로 곡마다 다른 구름 배치/구도 생성
+    const songName = storeState?.audioName || 'default';
+    let songSeed = (duration % 97) * 0.13;
+    for (let i = 0; i < songName.length; i++) {
+      songSeed = (songSeed + songName.charCodeAt(i) * 0.17) % 50.0;
+    }
+
     const u = this.uniforms;
     gl.uniform2f(u.u_resolution, this.glCanvas.width, this.glCanvas.height);
     gl.uniform1f(u.u_time, this.timeAcc);
@@ -483,8 +488,10 @@ export class NarrativeSkyRenderer extends BaseRenderer {
     gl.uniform1f(u.u_energy, this.smoothEnergy);
     gl.uniform1f(u.u_cloudMix, cloudMix);
     gl.uniform1f(u.u_density, cloudDensity);
-    gl.uniform1f(u.u_godRayPower, (params.godRayPower ?? 1.1) * (1.0 - endingClear * 0.8));
-    gl.uniform1f(u.u_lightning, this.lightningFlash);
+    gl.uniform1f(u.u_cloudDistance, params.cloudDistance ?? 1.0);
+    gl.uniform1f(u.u_songSeed, songSeed);
+    gl.uniform1f(u.u_godRayPower, (params.godRayPower ?? 1.0) * (1.0 - endingClear * 0.8));
+    gl.uniform1f(u.u_lightning, lightningCfg > 0.05 ? this.lightningFlash : 0.0);
     gl.uniform1f(u.u_starVis, skyTheme.starVis);
     gl.uniform1f(u.u_sunHeight, Math.sin(songProgress * Math.PI));
     gl.uniform1f(u.u_bgBlend, params.bgBlend ?? 0.35);
