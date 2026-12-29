@@ -34,6 +34,8 @@ const initialState = {
   duration: 0,
   waveformPeaks: null,
   beatEvents: [], // [{ time, group (0:Low/Drum, 1:Bass, 2:Mid/Vocal, 3:High), lane, energy }]
+  songProfile: null, // { sampleRateHz, duration, energyCurve, brightnessCurve, beatDensityCurve }
+  isAnalyzingAudio: false,
   playlist: [], // [{ id, name, baseName, file }]
   currentTrackIndex: -1,
   srtMap: {}, // { [normalizedBaseName]: parsedSubtitles }

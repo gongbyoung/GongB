@@ -8,6 +8,7 @@ import { PaintWipeRenderer } from './paint-wipe.js';
 import { ReactiveRenderer } from './reactive.js';
 import { RhythmHighwayRenderer } from './rhythm-highway.js';
 import { SkyCloudRenderer } from './sky-cloud.js';
+import { NarrativeSkyRenderer } from './narrative-sky.js';
 import { KeyboardLyricRenderer } from './keyboard-lyric.js';
 import { MeteorShowerRenderer } from './meteor-shower.js';
 import { AuroraCurtainRenderer } from './aurora-curtain.js';
@@ -30,6 +31,7 @@ export const RENDERERS = [
   ReactiveRenderer,
   RhythmHighwayRenderer,
   SkyCloudRenderer,
+  NarrativeSkyRenderer,
   KeyboardLyricRenderer,
   MeteorShowerRenderer,
   AuroraCurtainRenderer,
