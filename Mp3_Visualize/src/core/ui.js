@@ -8,7 +8,7 @@ import { audioEngine } from './audio.js';
 import { stageManager } from './stage.js';
 import { getBaseRenderers, getOverlayRenderers, getRendererById } from '../renderer/registry.js';
 import { srtMakerTool } from '../tools/srt-maker-tool.js';
-import { formatPlayTime } from './utils.js';
+import { formatPlayTime, showToast } from './utils.js';
 import { getAllPresets, saveCurrentAsPreset, deleteUserPreset, applyPresetById } from './presets.js';
 
 export function initUI() {
@@ -329,6 +329,7 @@ function syncPostFxAndGlobalUI(state) {
 
 function initMasterPresets() {
   const sel = document.getElementById('masterPresetSelect');
+  const nameInput = document.getElementById('presetNameInput');
   const btnSave = document.getElementById('btnPresetSave');
   const btnDel = document.getElementById('btnPresetDelete');
   if (!sel) return;
@@ -352,17 +353,28 @@ function initMasterPresets() {
     if (id) applyPresetById(id);
   });
 
-  btnSave?.addEventListener('click', () => {
-    const name = window.prompt('현재 세팅을 저장할 프리셋 이름을 입력하세요:', '나만의 무드');
-    if (!name) return;
-    const saved = saveCurrentAsPreset(name);
-    if (saved) refreshOptions(saved.id);
+  const handleSave = () => {
+    const rawName = (nameInput?.value || '').trim();
+    const fallbackName = `내 프리셋 ${getAllPresets().filter((p) => p.isUser).length + 1}`;
+    const saved = saveCurrentAsPreset(rawName || fallbackName);
+    if (saved) {
+      if (nameInput) nameInput.value = '';
+      refreshOptions(saved.id);
+    }
+  };
+
+  btnSave?.addEventListener('click', handleSave);
+  nameInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      handleSave();
+    }
   });
 
   btnDel?.addEventListener('click', () => {
     const id = sel.value;
     if (!id || !id.startsWith('user_')) {
-      window.alert('기본 제공 프리셋은 삭제할 수 없습니다. [내 프리셋]을 선택한 뒤 삭제하세요.');
+      showToast('기본 프리셋은 삭제할 수 없습니다. [내 프리셋]을 선택한 뒤 삭제하세요.');
       return;
     }
     deleteUserPreset(id);
