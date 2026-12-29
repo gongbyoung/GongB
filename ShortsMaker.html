@@ -1,0 +1,2474 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MP3 쇼츠 비주얼 스튜디오 (9:16)</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    input[type="range"] {
+      accent-color: var(--primary);
+    }
+    .stage-frame {
+      aspect-ratio: 9 / 16;
+      max-height: min(68vh, 660px);
+      width: auto;
+      max-width: 100%;
+    }
+    @media (max-width: 640px) {
+      .stage-frame {
+        max-height: 58vh;
+      }
+    }
+    .drop-active {
+      border-color: var(--primary) !important;
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 30%, transparent);
+    }
+    .style-card[data-active="true"] {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 1px var(--primary);
+    }
+    .rec-dot {
+      animation: recPulse 1s ease-in-out infinite;
+    }
+    @keyframes recPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.35; transform: scale(0.85); }
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0 min-h-screen">
+  <div class="max-w-7xl mx-auto px-3 sm:px-5 py-4 space-y-4">
+
+    <!-- Header -->
+    <header class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--border)]">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center font-bold text-sm shrink-0">
+          9:16
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-semibold tracking-tight truncate">MP3 쇼츠 비주얼 스튜디오</h1>
+          <p class="text-xs text-[var(--muted-foreground)] truncate">오디오 분위기·BPM·에너지를 분석해 세로 쇼츠용 이미지 &amp; 영상을 자동 생성합니다</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <input id="fileInput" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac" class="hidden" />
+        <button id="headerUploadBtn" type="button" class="px-3.5 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90 transition cursor-pointer flex items-center gap-1.5">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          MP3 불러오기
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_390px] gap-4 items-start">
+
+      <!-- Left Column: Upload Bar + 9:16 Preview Stage + Waveform Scrubber -->
+      <section class="space-y-3 min-w-0">
+
+        <!-- Dropzone / Track Selector -->
+        <div id="dropZone" class="bg-[var(--card)] border border-dashed border-[var(--border)] rounded-2xl p-3.5 transition">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <span id="trackStatusDot" class="w-2 h-2 rounded-full bg-[var(--muted-foreground)] shrink-0"></span>
+                <span id="trackFileName" class="text-sm font-medium truncate">MP3 파일을 여기에 드래그하거나 불러오세요</span>
+              </div>
+              <p id="trackSubInfo" class="text-xs text-[var(--muted-foreground)] mt-0.5">
+                MP3 · WAV · M4A · OGG 지원 — 또는 아래 샘플 사운드로 바로 체험해 보세요
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+              <button type="button" data-demo="lofi" class="demo-btn px-2.5 py-1.5 rounded-lg text-xs border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] transition cursor-pointer">Lo-Fi 밤비</button>
+              <button type="button" data-demo="neon" class="demo-btn px-2.5 py-1.5 rounded-lg text-xs border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] transition cursor-pointer">네온 베이스</button>
+              <button type="button" data-demo="sunset" class="demo-btn px-2.5 py-1.5 rounded-lg text-xs border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] transition cursor-pointer">선셋 신스</button>
+              <button type="button" data-demo="aurora" class="demo-btn px-2.5 py-1.5 rounded-lg text-xs border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] transition cursor-pointer">감성 피아노</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 9:16 Vertical Stage -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-3 sm:p-4 flex flex-col items-center">
+          <div class="w-full flex items-center justify-between gap-2 mb-3 text-xs text-[var(--muted-foreground)]">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="px-2 py-0.5 rounded-md bg-[var(--secondary)] text-[var(--secondary-foreground)] font-mono tabular-nums" id="resBadge">1080×1920</span>
+              <span id="activeStyleBadge" class="truncate font-medium text-[var(--foreground)]">스타일: Lo-Fi 레인</span>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button id="reseedBtn" type="button" class="px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:bg-[var(--secondary)] transition cursor-pointer">
+                구도 변형
+              </button>
+              <label class="flex items-center gap-1.5 cursor-pointer select-none">
+                <input id="safeZoneToggle" type="checkbox" class="rounded" />
+                <span>쇼츠 가이드</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Phone Frame Preview -->
+          <div id="stageContainer" class="stage-frame relative rounded-2xl overflow-hidden border border-[var(--border)] shadow-lg bg-black select-none">
+            <canvas id="shortsCanvas" width="1080" height="1920" class="w-full h-full block"></canvas>
+
+            <!-- Recording HUD -->
+            <div id="recHud" class="hidden absolute top-3 left-3 right-3 flex items-center justify-between px-3 py-1.5 rounded-full bg-black/75 text-white text-xs backdrop-blur-sm">
+              <span class="flex items-center gap-1.5 font-medium">
+                <span class="w-2.5 h-2.5 rounded-full bg-red-500 rec-dot"></span>
+                쇼츠 영상 생성 중
+              </span>
+              <span id="recTimer" class="font-mono tabular-nums">00:00 / 00:30</span>
+            </div>
+
+            <!-- YouTube Shorts Safe Zone Overlay (Preview Only) -->
+            <div id="safeZoneOverlay" class="hidden pointer-events-none absolute inset-0">
+              <div class="absolute top-3 left-3 right-3 flex justify-between items-center text-[11px] text-white/80">
+                <span class="px-2 py-0.5 rounded bg-black/50">Shorts 안전영역 미리보기 (저장 제외)</span>
+              </div>
+              <!-- Right Shorts action bar zone -->
+              <div class="absolute right-2 bottom-24 w-11 h-56 rounded-xl border border-dashed border-white/55 bg-black/25 flex flex-col items-center justify-around py-3 text-white/75 text-[10px]">
+                <span>좋아요</span>
+                <span>댓글</span>
+                <span>공유</span>
+                <span>리믹스</span>
+              </div>
+              <!-- Bottom Shorts caption/progress zone -->
+              <div class="absolute left-3 right-16 bottom-4 h-20 rounded-xl border border-dashed border-white/55 bg-black/25 p-2 flex flex-col justify-end text-white/75 text-[10px]">
+                <div class="font-medium">@채널명 · 구독</div>
+                <div class="opacity-80 truncate">하단 캡션/제목 UI가 겹치는 영역</div>
+              </div>
+            </div>
+
+            <!-- Loading Overlay -->
+            <div id="analyzingOverlay" class="hidden absolute inset-0 bg-black/65 backdrop-blur-sm flex flex-col items-center justify-center text-white p-6 text-center gap-2">
+              <div class="w-8 h-8 rounded-full border-2 border-white/30 border-t-white animate-spin"></div>
+              <div class="text-sm font-medium">오디오 분석 중...</div>
+              <div class="text-xs text-white/75">BPM · 에너지 · 주파수 색채 · 하이라이트 구간 추출</div>
+            </div>
+          </div>
+
+          <!-- Transport & Waveform Trim Section -->
+          <div class="w-full mt-3.5 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <button id="playPauseBtn" type="button" class="px-3.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90 transition cursor-pointer flex items-center gap-1.5 disabled:opacity-45" disabled>
+                  <span id="playIcon">▶</span>
+                  <span id="playLabel">재생</span>
+                </button>
+                <button id="muteBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs hover:bg-[var(--secondary)] transition cursor-pointer" title="음소거 전환">
+                  🔊
+                </button>
+                <span id="timeDisplay" class="text-xs font-mono tabular-nums text-[var(--muted-foreground)]">00:00 / 00:00</span>
+              </div>
+              <div class="flex items-center gap-1 text-xs">
+                <span class="text-[var(--muted-foreground)] mr-1">쇼츠 길이:</span>
+                <button type="button" data-dur="15" class="dur-btn px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] cursor-pointer">15초</button>
+                <button type="button" data-dur="30" class="dur-btn px-2 py-1 rounded-md border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">30초</button>
+                <button type="button" data-dur="60" class="dur-btn px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] cursor-pointer">60초</button>
+                <button type="button" data-dur="0" class="dur-btn px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] cursor-pointer">전체</button>
+              </div>
+            </div>
+
+            <!-- Interactive Waveform Timeline -->
+            <div class="relative rounded-xl border border-[var(--border)] bg-[var(--background)] p-2">
+              <canvas id="waveformCanvas" width="900" height="72" class="w-full h-14 block cursor-pointer rounded-lg"></canvas>
+              <div class="flex items-center justify-between text-xs text-[var(--muted-foreground)] mt-1.5">
+                <span id="trimInfo">구간: 00:00 ~ 00:30 (파형을 클릭해 시작 위치를 이동하세요)</span>
+                <button id="jumpHighlightBtn" type="button" class="text-[var(--link)] hover:underline cursor-pointer hidden">하이라이트 구간으로 이동</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Column: Analysis, Style Picker, Customization, Export -->
+      <aside class="space-y-3 min-w-0">
+
+        <!-- 1. Audio Analysis & Auto Style Match -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold">오디오 분석 &amp; 스타일 매칭</h2>
+            <button id="applyAutoStyleBtn" type="button" class="text-xs text-[var(--link)] hover:underline cursor-pointer hidden">자동 추천 적용</button>
+          </div>
+
+          <div class="grid grid-cols-4 gap-2 text-center">
+            <div class="rounded-xl bg-[var(--background)] border border-[var(--border)] py-2 px-1">
+              <div class="text-xs text-[var(--muted-foreground)]">BPM</div>
+              <div id="statBpm" class="text-sm font-semibold font-mono tabular-nums mt-0.5">--</div>
+            </div>
+            <div class="rounded-xl bg-[var(--background)] border border-[var(--border)] py-2 px-1">
+              <div class="text-xs text-[var(--muted-foreground)]">에너지</div>
+              <div id="statEnergy" class="text-sm font-semibold font-mono tabular-nums mt-0.5">--</div>
+            </div>
+            <div class="rounded-xl bg-[var(--background)] border border-[var(--border)] py-2 px-1">
+              <div class="text-xs text-[var(--muted-foreground)]">베이스</div>
+              <div id="statBass" class="text-sm font-semibold font-mono tabular-nums mt-0.5">--</div>
+            </div>
+            <div class="rounded-xl bg-[var(--background)] border border-[var(--border)] py-2 px-1">
+              <div class="text-xs text-[var(--muted-foreground)]">밝기</div>
+              <div id="statBright" class="text-sm font-semibold font-mono tabular-nums mt-0.5">--</div>
+            </div>
+          </div>
+
+          <div id="autoMatchBanner" class="rounded-xl bg-[var(--background)] border border-[var(--border)] px-3 py-2 text-xs text-[var(--muted-foreground)] leading-relaxed">
+            MP3를 불러오면 템포·베이스·스펙트럼을 분석해 가장 잘 어울리는 세로 쇼츠 비주얼 스타일을 자동 선택합니다.
+          </div>
+
+          <!-- 6 Style Grid -->
+          <div id="styleGrid" class="grid grid-cols-2 gap-2"></div>
+        </div>
+
+        <!-- 2. Text & Visual Controls -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-3">
+          <h2 class="text-sm font-semibold">쇼츠 자막 &amp; 연출 설정</h2>
+
+          <div class="space-y-2">
+            <div>
+              <label for="titleInput" class="block text-xs text-[var(--muted-foreground)] mb-1">메인 타이틀</label>
+              <input id="titleInput" type="text" value="MIDNIGHT RAIN" maxlength="44" class="w-full px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]" />
+            </div>
+            <div>
+              <label for="subtitleInput" class="block text-xs text-[var(--muted-foreground)] mb-1">서브 타이틀 / 아티스트</label>
+              <input id="subtitleInput" type="text" value="MP3 Shorts Visual Studio" maxlength="54" class="w-full px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2 pt-1 text-xs">
+            <label class="flex items-center gap-2 cursor-pointer select-none">
+              <input id="showTextToggle" type="checkbox" checked class="rounded" />
+              <span>타이틀 표시</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer select-none">
+              <input id="showSpectrumToggle" type="checkbox" checked class="rounded" />
+              <span>오디오 파형 표시</span>
+            </label>
+          </div>
+
+          <div class="space-y-2.5 pt-1 text-xs">
+            <label class="block">
+              <div class="flex justify-between text-[var(--muted-foreground)] mb-1">
+                <span>비트 반응 강도</span>
+                <span id="reactVal" class="font-mono tabular-nums text-[var(--foreground)]">1.0×</span>
+              </div>
+              <input id="reactivityRange" type="range" min="0.4" max="1.8" step="0.1" value="1.0" class="w-full" />
+            </label>
+            <label class="block">
+              <div class="flex justify-between text-[var(--muted-foreground)] mb-1">
+                <span>모션 · 입자 밀도</span>
+                <span id="densityVal" class="font-mono tabular-nums text-[var(--foreground)]">보통</span>
+              </div>
+              <input id="densityRange" type="range" min="0.5" max="1.5" step="0.25" value="1.0" class="w-full" />
+            </label>
+          </div>
+        </div>
+
+        <!-- 3. Export Panel (9:16 Image & Video) -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold">세로 쇼츠 내보내기</h2>
+            <select id="resolutionSelect" class="text-xs px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] cursor-pointer">
+              <option value="1080x1920">1080×1920 (FHD)</option>
+              <option value="720x1280">720×1280 (HD · 빠른 녹화)</option>
+            </select>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button id="exportImageBtn" type="button" class="px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-xs font-medium transition cursor-pointer flex items-center justify-center gap-1.5">
+              <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+              세로 이미지 (PNG)
+            </button>
+            <button id="exportVideoBtn" type="button" class="px-3 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 text-xs font-medium transition cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-45" disabled>
+              <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+              <span id="exportVideoLabel">쇼츠 영상 생성</span>
+            </button>
+          </div>
+
+          <!-- Progress Bar while Recording -->
+          <div id="exportProgressBox" class="hidden space-y-1.5">
+            <div class="flex items-center justify-between text-xs">
+              <span id="exportStatusText" class="text-[var(--muted-foreground)]">녹화 준비 중...</span>
+              <span id="exportPctText" class="font-mono tabular-nums">0%</span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-[var(--secondary)] overflow-hidden">
+              <div id="exportProgressBar" class="h-full bg-[var(--primary)] transition-all duration-150" style="width: 0%"></div>
+            </div>
+            <button id="stopRecordBtn" type="button" class="w-full py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs hover:bg-[var(--secondary)] cursor-pointer">
+              여기서 녹화 마치고 바로 저장하기
+            </button>
+          </div>
+
+          <!-- Output Downloads List -->
+          <div id="downloadsArea" class="hidden space-y-2 pt-2 border-t border-[var(--border)]">
+            <div class="text-xs font-medium text-[var(--muted-foreground)]">생성된 쇼츠 파일</div>
+            <div id="downloadsList" class="space-y-1.5"></div>
+          </div>
+
+          <p id="codecNote" class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+            영상 생성 시 선택한 구간의 MP3 오디오와 세로 비주얼이 실시간으로 합성되어 저장됩니다.
+          </p>
+        </div>
+
+      </aside>
+    </main>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // ============================================================
+      // 1. Visual Style Registry (6 Distinct Vertical 9:16 Styles)
+      // ============================================================
+      const STYLES = [
+        {
+          id: 'lofi',
+          name: 'Lo-Fi 레인',
+          tag: '차분·따뜻함·바이닐',
+          swatch: 'linear-gradient(135deg, #1b2438 0%, #5c3d4e 55%, #e29b63 100%)',
+          desc: '비 내리는 밤 창가, 따뜻한 보케 불빛, 회전하는 바이닐 레코드'
+        },
+        {
+          id: 'neon',
+          name: '네온 펄스',
+          tag: '강한 비트·사이버',
+          swatch: 'linear-gradient(135deg, #0b1018 0%, #00d4ff 52%, #ff2e5b 100%)',
+          desc: '비트 충격파 터널, 고정밀 원형 스펙트럼, 역동적 에너지 펄스'
+        },
+        {
+          id: 'sunset',
+          name: '선셋 호라이즌',
+          tag: '레트로·신스·멜로디',
+          swatch: 'linear-gradient(135deg, #15253a 0%, #d95248 52%, #f9c452 100%)',
+          desc: '노을빛 레트로 태양, 바다 수면 스펙트럼 반사, 몽환적 수평선'
+        },
+        {
+          id: 'aurora',
+          name: '오로라 실크',
+          tag: '감성·피아노·시네마틱',
+          swatch: 'linear-gradient(135deg, #0d1d24 0%, #1ba68c 52%, #f0c987 100%)',
+          desc: '음악의 화음에 맞춰 유려하게 흐르는 오로라 리본과 빛 입자'
+        },
+        {
+          id: 'editorial',
+          name: '에디토리얼',
+          tag: '미니멀·보컬·매거진',
+          swatch: 'linear-gradient(135deg, #f3ede2 0%, #d95338 55%, #1c1d21 100%)',
+          desc: '오디오 지문으로 자동 생성되는 미니멀 앨범 커버와 매거진 타이포'
+        },
+        {
+          id: 'kinetic',
+          name: '잉크 & 엠버',
+          tag: '힙합·락·강렬한 타격',
+          swatch: 'linear-gradient(135deg, #121113 0%, #a83219 52%, #ffb02e 100%)',
+          desc: '어두운 이클립스 코어에서 터져 나오는 충격파와 솟구치는 불꽃 입자'
+        }
+      ];
+
+      // ============================================================
+      // 2. App State
+      // ============================================================
+      const state = {
+        audioCtx: null,
+        audioBuffer: null,
+        sourceNode: null,
+        analyser: null,
+        gainNode: null,
+        mediaDest: null,
+        isPlaying: false,
+        isMuted: false,
+        playbackStartCtxTime: 0,
+        playbackOffset: 0,
+        duration: 0,
+        trimStart: 0,
+        trimLength: 30, // 0 means full track
+        highlightStart: 0,
+        trackName: 'midnight_rain',
+        analysis: {
+          bpm: 84,
+          energy: 0.42,
+          bassRatio: 0.36,
+          brightness: 0.38,
+          percussiveness: 0.35,
+          recommendedStyle: 'lofi',
+          reason: '차분한 템포와 따뜻한 저음대역',
+          seed: 4219,
+          peaks: null
+        },
+        activeStyle: 'lofi',
+        seed: 4219,
+        reactivity: 1.0,
+        density: 1.0,
+        showText: true,
+        showSpectrum: true,
+        width: 1080,
+        height: 1920,
+        // Recording state
+        isRecording: false,
+        recorder: null,
+        recordedChunks: [],
+        recordStartTime: 0,
+        recordTargetDur: 30,
+        // Real-time audio features
+        freqData: null,
+        timeData: null,
+        spec: new Float32Array(64),
+        wave: new Float32Array(128),
+        smoothBass: 0.15,
+        smoothMid: 0.15,
+        smoothHigh: 0.12,
+        bassHistory: new Float32Array(28),
+        bassHistIdx: 0,
+        beatPulse: 0,
+        lastBeatMs: 0,
+        // Particles / visual pools
+        rainDrops: [],
+        embers: [],
+        bokeh: [],
+        shockwaves: [],
+        grainPattern: null
+      };
+
+      // ============================================================
+      // 3. DOM Elements
+      // ============================================================
+      const el = {
+        fileInput: document.getElementById('fileInput'),
+        headerUploadBtn: document.getElementById('headerUploadBtn'),
+        dropZone: document.getElementById('dropZone'),
+        trackStatusDot: document.getElementById('trackStatusDot'),
+        trackFileName: document.getElementById('trackFileName'),
+        trackSubInfo: document.getElementById('trackSubInfo'),
+        canvas: document.getElementById('shortsCanvas'),
+        waveformCanvas: document.getElementById('waveformCanvas'),
+        resBadge: document.getElementById('resBadge'),
+        activeStyleBadge: document.getElementById('activeStyleBadge'),
+        reseedBtn: document.getElementById('reseedBtn'),
+        safeZoneToggle: document.getElementById('safeZoneToggle'),
+        safeZoneOverlay: document.getElementById('safeZoneOverlay'),
+        analyzingOverlay: document.getElementById('analyzingOverlay'),
+        recHud: document.getElementById('recHud'),
+        recTimer: document.getElementById('recTimer'),
+        playPauseBtn: document.getElementById('playPauseBtn'),
+        playIcon: document.getElementById('playIcon'),
+        playLabel: document.getElementById('playLabel'),
+        muteBtn: document.getElementById('muteBtn'),
+        timeDisplay: document.getElementById('timeDisplay'),
+        trimInfo: document.getElementById('trimInfo'),
+        jumpHighlightBtn: document.getElementById('jumpHighlightBtn'),
+        statBpm: document.getElementById('statBpm'),
+        statEnergy: document.getElementById('statEnergy'),
+        statBass: document.getElementById('statBass'),
+        statBright: document.getElementById('statBright'),
+        autoMatchBanner: document.getElementById('autoMatchBanner'),
+        applyAutoStyleBtn: document.getElementById('applyAutoStyleBtn'),
+        styleGrid: document.getElementById('styleGrid'),
+        titleInput: document.getElementById('titleInput'),
+        subtitleInput: document.getElementById('subtitleInput'),
+        showTextToggle: document.getElementById('showTextToggle'),
+        showSpectrumToggle: document.getElementById('showSpectrumToggle'),
+        reactivityRange: document.getElementById('reactivityRange'),
+        reactVal: document.getElementById('reactVal'),
+        densityRange: document.getElementById('densityRange'),
+        densityVal: document.getElementById('densityVal'),
+        resolutionSelect: document.getElementById('resolutionSelect'),
+        exportImageBtn: document.getElementById('exportImageBtn'),
+        exportVideoBtn: document.getElementById('exportVideoBtn'),
+        exportVideoLabel: document.getElementById('exportVideoLabel'),
+        exportProgressBox: document.getElementById('exportProgressBox'),
+        exportStatusText: document.getElementById('exportStatusText'),
+        exportPctText: document.getElementById('exportPctText'),
+        exportProgressBar: document.getElementById('exportProgressBar'),
+        stopRecordBtn: document.getElementById('stopRecordBtn'),
+        downloadsArea: document.getElementById('downloadsArea'),
+        downloadsList: document.getElementById('downloadsList'),
+        codecNote: document.getElementById('codecNote')
+      };
+
+      const ctx = el.canvas.getContext('2d');
+      const waveCtx = el.waveformCanvas.getContext('2d');
+
+      // ============================================================
+      // 4. Deterministic PRNG & Helpers
+      // ============================================================
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return function() {
+          a |= 0; a = (a + 0x6D2B79F5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      function formatTime(sec) {
+        if (!Number.isFinite(sec) || sec < 0) sec = 0;
+        const m = Math.floor(sec / 60);
+        const s = Math.floor(sec % 60);
+        return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      }
+
+      function clamp(v, lo, hi) {
+        return Math.max(lo, Math.min(hi, v));
+      }
+
+      function getEffectiveTrim() {
+        const dur = state.duration || 30;
+        const len = state.trimLength === 0 ? dur : Math.min(state.trimLength, dur);
+        const start = clamp(state.trimStart, 0, Math.max(0, dur - Math.min(len, 1)));
+        const end = Math.min(dur, start + len);
+        return { start, end, len: Math.max(0.5, end - start) };
+      }
+
+      function getCurrentPlayTime() {
+        if (!state.audioBuffer) return 0;
+        if (!state.isPlaying) return state.playbackOffset;
+        return clamp(state.playbackOffset + (state.audioCtx.currentTime - state.playbackStartCtxTime), 0, state.duration);
+      }
+
+      function createGrainPattern() {
+        const g = document.createElement('canvas');
+        g.width = 160;
+        g.height = 160;
+        const gctx = g.getContext('2d');
+        const img = gctx.createImageData(160, 160);
+        const d = img.data;
+        const rng = mulberry32(99173);
+        for (let i = 0; i < d.length; i += 4) {
+          const v = Math.floor(rng() * 255);
+          d[i] = v;
+          d[i + 1] = v;
+          d[i + 2] = v;
+          d[i + 3] = 20;
+        }
+        gctx.putImageData(img, 0, 0);
+        state.grainPattern = ctx.createPattern(g, 'repeat');
+      }
+
+      function initParticles(seed) {
+        const rng = mulberry32(seed);
+        state.rainDrops = [];
+        for (let i = 0; i < 150; i++) {
+          state.rainDrops.push({
+            x: rng(),
+            y: rng(),
+            len: 0.02 + rng() * 0.045,
+            speed: 0.45 + rng() * 0.85,
+            alpha: 0.14 + rng() * 0.35,
+            width: 1 + rng() * 1.8
+          });
+        }
+        state.bokeh = [];
+        for (let i = 0; i < 26; i++) {
+          state.bokeh.push({
+            x: rng(),
+            y: 0.18 + rng() * 0.72,
+            r: 0.025 + rng() * 0.095,
+            vx: (rng() - 0.5) * 0.015,
+            vy: (rng() - 0.5) * 0.01,
+            hueShift: rng(),
+            phase: rng() * Math.PI * 2
+          });
+        }
+        state.embers = [];
+        for (let i = 0; i < 130; i++) {
+          state.embers.push({
+            x: rng(),
+            y: rng(),
+            vx: (rng() - 0.5) * 0.08,
+            vy: -(0.08 + rng() * 0.25),
+            size: 1.5 + rng() * 4.5,
+            life: rng(),
+            phase: rng() * Math.PI * 2
+          });
+        }
+        state.shockwaves = [];
+      }
+
+      // ============================================================
+      // 5. Audio Context & Real DSP Audio Analyzer
+      // ============================================================
+      function ensureAudioContext() {
+        if (!state.audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          state.audioCtx = new AC();
+          state.analyser = state.audioCtx.createAnalyser();
+          state.analyser.fftSize = 1024;
+          state.analyser.smoothingTimeConstant = 0.78;
+          state.gainNode = state.audioCtx.createGain();
+          state.gainNode.gain.value = state.isMuted ? 0 : 1;
+          state.mediaDest = state.audioCtx.createMediaStreamDestination();
+
+          state.analyser.connect(state.gainNode);
+          state.gainNode.connect(state.audioCtx.destination);
+          state.analyser.connect(state.mediaDest);
+
+          state.freqData = new Uint8Array(state.analyser.frequencyBinCount);
+          state.timeData = new Uint8Array(state.analyser.fftSize);
+        }
+        if (state.audioCtx.state === 'suspended') {
+          state.audioCtx.resume();
+        }
+      }
+
+      function analyzeAudioBuffer(buffer, fileName) {
+        const sr = buffer.sampleRate;
+        const ch0 = buffer.getChannelData(0);
+        const ch1 = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : null;
+        const totalSamples = buffer.length;
+        const dur = buffer.duration;
+
+        // 1. Waveform peak overview (240 bins) + highlight energy window detection
+        const numBins = 240;
+        const samplesPerBin = Math.max(1, Math.floor(totalSamples / numBins));
+        const peaks = new Float32Array(numBins);
+        const binEnergy = new Float32Array(numBins);
+        let maxPeak = 0.001;
+        let totalSq = 0;
+        let sampleCount = 0;
+
+        for (let b = 0; b < numBins; b++) {
+          const start = b * samplesPerBin;
+          const end = Math.min(totalSamples, start + samplesPerBin);
+          const step = Math.max(1, Math.floor((end - start) / 256));
+          let p = 0;
+          let sq = 0;
+          let cnt = 0;
+          for (let i = start; i < end; i += step) {
+            const v = ch1 ? (ch0[i] + ch1[i]) * 0.5 : ch0[i];
+            const av = Math.abs(v);
+            if (av > p) p = av;
+            sq += v * v;
+            cnt++;
+          }
+          peaks[b] = p;
+          if (p > maxPeak) maxPeak = p;
+          const rms = Math.sqrt(sq / Math.max(1, cnt));
+          binEnergy[b] = rms;
+          totalSq += sq;
+          sampleCount += cnt;
+        }
+        for (let b = 0; b < numBins; b++) peaks[b] /= maxPeak;
+
+        const globalRms = Math.sqrt(totalSq / Math.max(1, sampleCount));
+        const energyNorm = clamp(globalRms / 0.28, 0.05, 1.0);
+
+        // Find highest-energy highlight window (for 30s default Short)
+        const targetWinSec = Math.min(30, dur);
+        const winBins = Math.max(1, Math.round((targetWinSec / Math.max(0.1, dur)) * numBins));
+        let bestBin = 0;
+        let bestSum = -1;
+        let curSum = 0;
+        for (let b = 0; b < numBins; b++) {
+          curSum += binEnergy[b];
+          if (b >= winBins) curSum -= binEnergy[b - winBins];
+          if (b >= winBins - 1) {
+            const startB = b - winBins + 1;
+            // Slightly prefer avoiding the very last trailing fadeout
+            if (curSum > bestSum) {
+              bestSum = curSum;
+              bestBin = startB;
+            }
+          }
+        }
+        const highlightStart = dur > 32 ? clamp((bestBin / numBins) * dur, 0, Math.max(0, dur - 30)) : 0;
+
+        // 2. Analyze representative middle segment (up to 35 seconds) for BPM, bass ratio, brightness, percussiveness
+        const segDur = Math.min(35, dur);
+        const segStartSec = Math.max(0, Math.min(dur - segDur, highlightStart));
+        const segStart = Math.floor(segStartSec * sr);
+        const segLen = Math.min(totalSamples - segStart, Math.floor(segDur * sr));
+
+        // Frame-based onset envelope (~43 fps -> hop 1024 samples)
+        const hop = 1024;
+        const numFrames = Math.max(8, Math.floor(segLen / hop));
+        const env = new Float32Array(numFrames);
+        const lowEnv = new Float32Array(numFrames);
+        let zcrSum = 0;
+        let lowE = 0;
+        let highE = 0;
+
+        // Simple 1-pole IIR lowpass (~220Hz) for bass separation
+        const lpAlpha = clamp((2 * Math.PI * 220) / (sr + 2 * Math.PI * 220), 0.005, 0.2);
+        let lpState = 0;
+        let prevSample = 0;
+
+        for (let f = 0; f < numFrames; f++) {
+          const offset = segStart + f * hop;
+          let sumSq = 0;
+          let lowSq = 0;
+          let highSq = 0;
+          let zc = 0;
+          for (let i = 0; i < hop; i++) {
+            const idx = offset + i;
+            if (idx >= totalSamples) break;
+            const s = ch1 ? (ch0[idx] + ch1[idx]) * 0.5 : ch0[idx];
+            lpState += lpAlpha * (s - lpState);
+            const hi = s - lpState;
+            sumSq += s * s;
+            lowSq += lpState * lpState;
+            highSq += hi * hi;
+            if ((s >= 0 && prevSample < 0) || (s < 0 && prevSample >= 0)) zc++;
+            prevSample = s;
+          }
+          env[f] = Math.sqrt(sumSq / hop);
+          lowEnv[f] = Math.sqrt(lowSq / hop);
+          lowE += lowSq;
+          highE += highSq;
+          zcrSum += zc / hop;
+        }
+
+        const totalBandE = Math.max(1e-9, lowE + highE);
+        const bassRatio = clamp(lowE / totalBandE, 0.05, 0.95);
+        const avgZcr = zcrSum / numFrames;
+        const brightness = clamp(avgZcr / 0.16, 0.05, 1.0);
+
+        // Onset flux & percussiveness
+        const flux = new Float32Array(numFrames);
+        let fluxSum = 0;
+        let fluxMax = 0;
+        for (let f = 1; f < numFrames; f++) {
+          const d = Math.max(0, env[f] - env[f - 1]) + Math.max(0, lowEnv[f] - lowEnv[f - 1]) * 1.4;
+          flux[f] = d;
+          fluxSum += d;
+          if (d > fluxMax) fluxMax = d;
+        }
+        const fluxMean = fluxSum / Math.max(1, numFrames);
+        const percussiveness = clamp(fluxMean / Math.max(0.015, globalRms * 0.45), 0.05, 1.0);
+
+        // BPM via autocorrelation on onset flux (65 ~ 170 BPM)
+        const fps = sr / hop;
+        const minLag = Math.max(2, Math.floor((60 / 172) * fps));
+        const maxLag = Math.min(Math.floor(numFrames / 2), Math.ceil((60 / 64) * fps));
+        let bestLag = Math.round((60 / 110) * fps);
+        let bestCorr = -1;
+
+        for (let lag = minLag; lag <= maxLag; lag++) {
+          let corr = 0;
+          const n = numFrames - lag;
+          for (let i = 0; i < n; i++) {
+            corr += flux[i] * flux[i + lag];
+          }
+          // Gentle musical tempo prior centered around 115 BPM to prevent octave halving
+          const candidateBpm = (60 * fps) / lag;
+          const prior = 1.0 - 0.14 * Math.abs(candidateBpm - 115) / 60;
+          const score = (corr / Math.max(1, n)) * prior;
+          if (score > bestCorr) {
+            bestCorr = score;
+            bestLag = lag;
+          }
+        }
+        let bpm = Math.round((60 * fps) / Math.max(1, bestLag));
+        while (bpm < 68) bpm *= 2;
+        while (bpm > 172) bpm = Math.round(bpm / 2);
+
+        // Deterministic seed from audio fingerprint + filename
+        let seedHash = 2166136261;
+        const str = `${fileName}_${bpm}_${Math.round(energyNorm * 1000)}_${Math.round(bassRatio * 1000)}`;
+        for (let i = 0; i < str.length; i++) {
+          seedHash ^= str.charCodeAt(i);
+          seedHash = Math.imul(seedHash, 16777619);
+        }
+        const seed = (seedHash >>> 0) % 999983 + 17;
+
+        // 3. Automatic Mood-to-Style Classification
+        let recommendedStyle = 'lofi';
+        let reason = '';
+
+        if (bpm >= 122 && energyNorm >= 0.52 && (bassRatio >= 0.34 || percussiveness >= 0.48)) {
+          recommendedStyle = 'neon';
+          reason = `빠른 템포(${bpm} BPM)와 강한 비트·에너지 → 역동적인 네온 펄스 추천`;
+        } else if (energyNorm >= 0.56 && percussiveness >= 0.52 && brightness < 0.55) {
+          recommendedStyle = 'kinetic';
+          reason = `강렬한 타격감과 묵직한 톤(${bpm} BPM) → 드라마틱한 잉크 & 엠버 추천`;
+        } else if (bpm >= 100 && bpm <= 134 && brightness >= 0.44 && energyNorm >= 0.38) {
+          recommendedStyle = 'sunset';
+          reason = `경쾌한 리듬(${bpm} BPM)과 밝은 멜로디 색채 → 선셋 호라이즌 추천`;
+        } else if (bpm < 96 && energyNorm < 0.46 && percussiveness < 0.36) {
+          recommendedStyle = 'aurora';
+          reason = `부드러운 다이내믹과 여유로운 호흡(${bpm} BPM) → 오로라 실크 추천`;
+        } else if (brightness >= 0.42 && bassRatio < 0.34) {
+          recommendedStyle = 'editorial';
+          reason = `또렷한 중·고음과 깔끔한 밸런스 → 미니멀 에디토리얼 커버 추천`;
+        } else {
+          recommendedStyle = 'lofi';
+          reason = `따뜻한 저음과 차분한 그루브(${bpm} BPM) → 감성 Lo-Fi 레인 추천`;
+        }
+
+        return {
+          bpm,
+          energy: energyNorm,
+          bassRatio,
+          brightness,
+          percussiveness,
+          recommendedStyle,
+          reason,
+          seed,
+          peaks,
+          highlightStart
+        };
+      }
+
+      // ============================================================
+      // 6. Built-In Musical Demo Synthesizer (OfflineAudioContext)
+      // ============================================================
+      async function generateDemoTrack(kind) {
+        const sr = 44100;
+        const dur = 16;
+        const OfflineAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+        const off = new OfflineAC(2, sr * dur, sr);
+
+        const master = off.createGain();
+        master.gain.value = 0.85;
+        master.connect(off.destination);
+
+        function triggerKick(time, freqStart, gainPeak, decay) {
+          const osc = off.createOscillator();
+          const g = off.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freqStart, time);
+          osc.frequency.exponentialRampToValueAtTime(38, time + decay);
+          g.gain.setValueAtTime(gainPeak, time);
+          g.gain.exponentialRampToValueAtTime(0.001, time + decay + 0.04);
+          osc.connect(g);
+          g.connect(master);
+          osc.start(time);
+          osc.stop(time + decay + 0.06);
+        }
+
+        function triggerNoiseHit(time, gainPeak, decay, hpFreq) {
+          const len = Math.floor(sr * (decay + 0.05));
+          const buf = off.createBuffer(1, len, sr);
+          const d = buf.getChannelData(0);
+          for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+          const src = off.createBufferSource();
+          src.buffer = buf;
+          const flt = off.createBiquadFilter();
+          flt.type = 'highpass';
+          flt.frequency.value = hpFreq;
+          const g = off.createGain();
+          g.gain.setValueAtTime(gainPeak, time);
+          g.gain.exponentialRampToValueAtTime(0.001, time + decay);
+          src.connect(flt);
+          flt.connect(g);
+          g.connect(master);
+          src.start(time);
+        }
+
+        function triggerNote(time, freq, len, type, gainPeak, cutoff) {
+          const osc = off.createOscillator();
+          const flt = off.createBiquadFilter();
+          const g = off.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, time);
+          flt.type = 'lowpass';
+          flt.frequency.setValueAtTime(cutoff, time);
+          g.gain.setValueAtTime(0.001, time);
+          g.gain.linearRampToValueAtTime(gainPeak, time + 0.025);
+          g.gain.exponentialRampToValueAtTime(0.001, time + len);
+          osc.connect(flt);
+          flt.connect(g);
+          g.connect(master);
+          osc.start(time);
+          osc.stop(time + len + 0.05);
+        }
+
+        if (kind === 'lofi') {
+          const bpm = 82;
+          const beat = 60 / bpm;
+          const chords = [
+            [174.61, 220.0, 261.63, 329.63],
+            [146.83, 174.61, 220.0, 261.63],
+            [196.0, 246.94, 293.66, 349.23],
+            [130.81, 164.81, 196.0, 246.94]
+          ];
+          for (let bar = 0; bar < 6; bar++) {
+            const barT = bar * 4 * beat;
+            const ch = chords[bar % chords.length];
+            ch.forEach(f => triggerNote(barT, f, 3.8 * beat, 'triangle', 0.09, 950));
+            for (let b = 0; b < 4; b++) {
+              const t = barT + b * beat;
+              if (t >= dur - 0.1) break;
+              if (b === 0 || b === 2) triggerKick(t, 110, 0.34, 0.18);
+              if (b === 1 || b === 3) triggerNoiseHit(t, 0.09, 0.12, 1600);
+              triggerNoiseHit(t + beat * 0.5, 0.03, 0.04, 4800);
+            }
+          }
+          return { buffer: await off.startRendering(), title: 'MIDNIGHT LO-FI RAIN', artist: 'Demo · 82 BPM Chill', file: 'lofi_rain_demo.mp3' };
+        }
+
+        if (kind === 'neon') {
+          const bpm = 132;
+          const beat = 60 / bpm;
+          const bassNotes = [55, 55, 65.41, 73.42, 55, 55, 82.41, 73.42];
+          const totalBeats = Math.floor(dur / beat);
+          for (let i = 0; i < totalBeats; i++) {
+            const t = i * beat;
+            triggerKick(t, 155, 0.65, 0.22);
+            if (i % 2 === 1) triggerNoiseHit(t, 0.22, 0.14, 1800);
+            triggerNoiseHit(t + beat * 0.5, 0.1, 0.05, 6500);
+            const bf = bassNotes[i % bassNotes.length];
+            triggerNote(t, bf, beat * 0.85, 'sawtooth', 0.26, 700);
+            triggerNote(t + beat * 0.5, bf * 2, beat * 0.4, 'sawtooth', 0.14, 2400);
+            if (i % 4 === 0) triggerNote(t, bf * 4, beat * 1.4, 'square', 0.08, 3600);
+          }
+          return { buffer: await off.startRendering(), title: 'NEON OVERDRIVE', artist: 'Demo · 132 BPM Cyber Bass', file: 'neon_overdrive_demo.mp3' };
+        }
+
+        if (kind === 'sunset') {
+          const bpm = 114;
+          const beat = 60 / bpm;
+          const arp = [261.63, 329.63, 392.0, 493.88, 392.0, 329.63, 293.66, 392.0];
+          const totalBeats = Math.floor(dur / beat);
+          for (let i = 0; i < totalBeats; i++) {
+            const t = i * beat;
+            if (i % 2 === 0) triggerKick(t, 130, 0.42, 0.18);
+            if (i % 2 === 1) triggerNoiseHit(t, 0.16, 0.16, 2200);
+            triggerNote(t, arp[i % arp.length], beat * 0.9, 'sawtooth', 0.13, 3200);
+            triggerNote(t + beat * 0.5, arp[(i + 2) % arp.length] * 1.5, beat * 0.45, 'triangle', 0.11, 4500);
+            if (i % 4 === 0) triggerNote(t, 130.81, beat * 3.8, 'sawtooth', 0.12, 1100);
+          }
+          return { buffer: await off.startRendering(), title: 'SUNSET DRIVE 1986', artist: 'Demo · 114 BPM Synthwave', file: 'sunset_drive_demo.mp3' };
+        }
+
+        // aurora (cinematic piano / ambient)
+        const bpm = 74;
+        const beat = 60 / bpm;
+        const melody = [261.63, 329.63, 392.0, 523.25, 493.88, 392.0, 329.63, 293.66];
+        const totalBeats = Math.floor(dur / beat);
+        for (let i = 0; i < totalBeats; i++) {
+          const t = i * beat;
+          triggerNote(t, melody[i % melody.length], beat * 2.2, 'sine', 0.14, 2400);
+          triggerNote(t, melody[i % melody.length] * 2, beat * 1.4, 'triangle', 0.04, 3000);
+          if (i % 4 === 0) {
+            triggerNote(t, 130.81, beat * 4.2, 'sine', 0.15, 700);
+            triggerNote(t, 196.0, beat * 4.0, 'triangle', 0.08, 900);
+          }
+        }
+        return { buffer: await off.startRendering(), title: 'NORTHERN LIGHTS', artist: 'Demo · 74 BPM Cinematic', file: 'aurora_piano_demo.mp3' };
+      }
+
+      // ============================================================
+      // 7. Audio Loading & Transport Control
+      // ============================================================
+      function parseTitleFromFilename(filename) {
+        const clean = filename.replace(/\.[^/.]+$/, '').replace(/[_]+/g, ' ').trim();
+        const parts = clean.split(/\s*[-–—]\s*/);
+        if (parts.length >= 2) {
+          return { subtitle: parts[0].trim(), title: parts.slice(1).join(' - ').trim() };
+        }
+        return { title: clean || 'UNTITLED TRACK', subtitle: 'Audio Visual Short' };
+      }
+
+      async function loadAudioBuffer(buffer, displayName, parsedMeta) {
+        stopPlayback(false);
+        el.analyzingOverlay.classList.remove('hidden');
+
+        // Give browser a frame to show analyzing spinner
+        await new Promise(r => setTimeout(r, 40));
+
+        state.audioBuffer = buffer;
+        state.duration = buffer.duration;
+        state.trackName = displayName.replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9가-힣_-]+/g, '_');
+
+        const analysis = analyzeAudioBuffer(buffer, displayName);
+        state.analysis = analysis;
+        state.seed = analysis.seed;
+        state.highlightStart = analysis.highlightStart;
+        state.trimStart = analysis.highlightStart;
+        state.playbackOffset = state.trimStart;
+
+        initParticles(state.seed);
+        selectStyle(analysis.recommendedStyle, false);
+
+        // Update UI metadata
+        const meta = parsedMeta || parseTitleFromFilename(displayName);
+        el.titleInput.value = meta.title.slice(0, 44);
+        el.subtitleInput.value = meta.subtitle.slice(0, 54);
+
+        el.trackStatusDot.className = 'w-2 h-2 rounded-full bg-[var(--success)] shrink-0';
+        el.trackFileName.textContent = displayName;
+        el.trackSubInfo.textContent = `길이 ${formatTime(buffer.duration)} · ${buffer.numberOfChannels}ch · ${Math.round(buffer.sampleRate / 1000)}kHz`;
+
+        el.statBpm.textContent = `${analysis.bpm}`;
+        el.statEnergy.textContent = `${Math.round(analysis.energy * 100)}%`;
+        el.statBass.textContent = `${Math.round(analysis.bassRatio * 100)}%`;
+        el.statBright.textContent = `${Math.round(analysis.brightness * 100)}%`;
+
+        const recStyleObj = STYLES.find(s => s.id === analysis.recommendedStyle);
+        el.autoMatchBanner.innerHTML = `<strong class="text-[var(--foreground)]">자동 매칭: ${recStyleObj.name}</strong><br>${analysis.reason}`;
+        el.applyAutoStyleBtn.classList.remove('hidden');
+
+        if (buffer.duration > 32) {
+          el.jumpHighlightBtn.classList.remove('hidden');
+        } else {
+          el.jumpHighlightBtn.classList.add('hidden');
+        }
+
+        el.playPauseBtn.disabled = false;
+        el.exportVideoBtn.disabled = false;
+        updateTrimUI();
+        drawWaveform();
+
+        el.analyzingOverlay.classList.add('hidden');
+        startPlayback(state.trimStart);
+      }
+
+      async function handleFileUpload(file) {
+        if (!file) return;
+        ensureAudioContext();
+        el.analyzingOverlay.classList.remove('hidden');
+        try {
+          const arr = await file.arrayBuffer();
+          const decoded = await state.audioCtx.decodeAudioData(arr);
+          await loadAudioBuffer(decoded, file.name, null);
+        } catch (err) {
+          el.analyzingOverlay.classList.add('hidden');
+          el.autoMatchBanner.textContent = `오디오 파일을 디코딩할 수 없습니다: ${err.message || '지원되지 않는 형식'}`;
+        }
+      }
+
+      function startPlayback(offsetSec) {
+        if (!state.audioBuffer) return;
+        ensureAudioContext();
+        stopPlayback(false);
+
+        const trim = getEffectiveTrim();
+        const startAt = clamp(offsetSec !== undefined ? offsetSec : state.playbackOffset, 0, Math.max(0, state.duration - 0.05));
+
+        const src = state.audioCtx.createBufferSource();
+        src.buffer = state.audioBuffer;
+        src.connect(state.analyser);
+
+        state.sourceNode = src;
+        state.playbackOffset = startAt;
+        state.playbackStartCtxTime = state.audioCtx.currentTime;
+        state.isPlaying = true;
+
+        src.onended = () => {
+          if (state.sourceNode === src) {
+            state.sourceNode = null;
+            if (state.isPlaying && !state.isRecording) {
+              state.isPlaying = false;
+              state.playbackOffset = trim.start;
+              updatePlayButton();
+            }
+          }
+        };
+
+        src.start(0, startAt);
+        updatePlayButton();
+      }
+
+      function stopPlayback(updateOffset = true) {
+        if (state.isPlaying && updateOffset && state.audioCtx) {
+          state.playbackOffset = getCurrentPlayTime();
+        }
+        if (state.sourceNode) {
+          try {
+            state.sourceNode.onended = null;
+            state.sourceNode.stop();
+            state.sourceNode.disconnect();
+          } catch (_) {}
+          state.sourceNode = null;
+        }
+        state.isPlaying = false;
+        updatePlayButton();
+      }
+
+      function updatePlayButton() {
+        el.playIcon.textContent = state.isPlaying ? '❚❚' : '▶';
+        el.playLabel.textContent = state.isPlaying ? '일시정지' : '재생';
+      }
+
+      // ============================================================
+      // 8. Style Selection & UI Rendering
+      // ============================================================
+      function renderStyleCards() {
+        el.styleGrid.innerHTML = '';
+        for (const s of STYLES) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.dataset.styleId = s.id;
+          btn.dataset.active = String(state.activeStyle === s.id);
+          btn.className = 'style-card text-left p-2 rounded-xl border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] transition cursor-pointer flex items-center gap-2.5 min-w-0';
+          btn.innerHTML = `
+            <span class="w-8 h-10 rounded-lg shrink-0 border border-black/15" style="background:${s.swatch}"></span>
+            <span class="min-w-0">
+              <span class="block text-xs font-semibold truncate text-[var(--foreground)]">${s.name}</span>
+              <span class="block text-[11px] text-[var(--muted-foreground)] truncate">${s.tag}</span>
+            </span>
+          `;
+          btn.addEventListener('click', () => selectStyle(s.id, true));
+          el.styleGrid.appendChild(btn);
+        }
+      }
+
+      function selectStyle(styleId, userInitiated) {
+        state.activeStyle = styleId;
+        const found = STYLES.find(s => s.id === styleId);
+        if (found) {
+          el.activeStyleBadge.textContent = `스타일: ${found.name}`;
+        }
+        document.querySelectorAll('.style-card').forEach(card => {
+          card.dataset.active = String(card.dataset.styleId === styleId);
+        });
+        if (userInitiated) {
+          state.shockwaves = [];
+        }
+      }
+
+      function updateTrimUI() {
+        const trim = getEffectiveTrim();
+        el.trimInfo.textContent = `선택 구간: ${formatTime(trim.start)} ~ ${formatTime(trim.end)} (${Math.round(trim.len)}초)`;
+        drawWaveform();
+      }
+
+      // ============================================================
+      // 9. Waveform Timeline Canvas (Theme-Aware)
+      // ============================================================
+      function drawWaveform() {
+        const w = el.waveformCanvas.width;
+        const h = el.waveformCanvas.height;
+        waveCtx.clearRect(0, 0, w, h);
+
+        const styles = getComputedStyle(document.documentElement);
+        const primary = styles.getPropertyValue('--primary').trim() || '#2563eb';
+        const muted = styles.getPropertyValue('--muted-foreground').trim() || '#888888';
+        const fg = styles.getPropertyValue('--foreground').trim() || '#ffffff';
+
+        const peaks = state.analysis.peaks;
+        const dur = state.duration || 30;
+        const trim = getEffectiveTrim();
+        const startRatio = trim.start / Math.max(0.01, dur);
+        const endRatio = trim.end / Math.max(0.01, dur);
+
+        // Highlight trim window
+        waveCtx.fillStyle = primary;
+        waveCtx.globalAlpha = 0.16;
+        waveCtx.fillRect(startRatio * w, 0, (endRatio - startRatio) * w, h);
+        waveCtx.globalAlpha = 1;
+
+        // Draw waveform bars
+        const count = peaks ? peaks.length : 120;
+        const barW = w / count;
+        for (let i = 0; i < count; i++) {
+          const r = i / count;
+          const amp = peaks ? Math.max(0.08, peaks[i]) : (0.18 + 0.14 * Math.sin(i * 0.27) * Math.cos(i * 0.11));
+          const bh = amp * (h * 0.8);
+          const x = i * barW;
+          const y = (h - bh) * 0.5;
+          const inWindow = r >= startRatio && r <= endRatio;
+          waveCtx.fillStyle = inWindow ? primary : muted;
+          waveCtx.globalAlpha = inWindow ? 0.9 : 0.35;
+          waveCtx.fillRect(x + 1, y, Math.max(1.5, barW - 2), bh);
+        }
+        waveCtx.globalAlpha = 1;
+
+        // Trim boundary lines
+        waveCtx.fillStyle = primary;
+        waveCtx.fillRect(startRatio * w, 0, 2.5, h);
+        waveCtx.fillRect(endRatio * w - 2.5, 0, 2.5, h);
+
+        // Playhead
+        if (state.audioBuffer) {
+          const curRatio = getCurrentPlayTime() / Math.max(0.01, dur);
+          waveCtx.fillStyle = fg;
+          waveCtx.fillRect(curRatio * w - 1, 0, 2, h);
+        }
+      }
+
+      // ============================================================
+      // 10. Real-Time Audio Feature Extractor (Live + Idle Fallback)
+      // ============================================================
+      function updateAudioFeatures(nowMs) {
+        const react = state.reactivity;
+        const bpm = state.analysis.bpm || 96;
+
+        if (state.isPlaying && state.analyser && state.freqData) {
+          state.analyser.getByteFrequencyData(state.freqData);
+          state.analyser.getByteTimeDomainData(state.timeData);
+
+          const bins = state.freqData.length;
+          // 64 log-spaced bands
+          for (let i = 0; i < 64; i++) {
+            const idx0 = Math.floor(Math.pow(bins, i / 64));
+            const idx1 = Math.max(idx0 + 1, Math.floor(Math.pow(bins, (i + 1) / 64)));
+            let sum = 0;
+            let cnt = 0;
+            for (let j = idx0; j < Math.min(bins, idx1); j++) {
+              sum += state.freqData[j] / 255;
+              cnt++;
+            }
+            const target = clamp((sum / Math.max(1, cnt)) * react, 0, 1.3);
+            state.spec[i] = state.spec[i] * 0.62 + target * 0.38;
+          }
+
+          // 128 waveform samples
+          const step = state.timeData.length / 128;
+          for (let i = 0; i < 128; i++) {
+            state.wave[i] = ((state.timeData[Math.floor(i * step)] - 128) / 128) * react;
+          }
+
+          // Bass / Mid / High averages
+          let bSum = 0, mSum = 0, hSum = 0;
+          for (let i = 0; i < 8; i++) bSum += state.freqData[i] / 255;
+          for (let i = 8; i < 56; i++) mSum += state.freqData[i] / 255;
+          for (let i = 56; i < 180; i++) hSum += state.freqData[i] / 255;
+
+          const bass = clamp((bSum / 8) * react, 0, 1.35);
+          const mid = clamp((mSum / 48) * react, 0, 1.3);
+          const high = clamp((hSum / 124) * react, 0, 1.3);
+
+          state.smoothBass = state.smoothBass * 0.72 + bass * 0.28;
+          state.smoothMid = state.smoothMid * 0.78 + mid * 0.22;
+          state.smoothHigh = state.smoothHigh * 0.8 + high * 0.2;
+
+          // Beat onset detection
+          let histAvg = 0;
+          for (let i = 0; i < state.bassHistory.length; i++) histAvg += state.bassHistory[i];
+          histAvg /= state.bassHistory.length;
+          state.bassHistory[state.bassHistIdx] = bass;
+          state.bassHistIdx = (state.bassHistIdx + 1) % state.bassHistory.length;
+
+          if (bass > Math.max(0.28, histAvg * 1.26) && nowMs - state.lastBeatMs > 210) {
+            state.beatPulse = Math.min(1.0, 0.65 + (bass - histAvg) * 1.2);
+            state.lastBeatMs = nowMs;
+            spawnShockwave();
+          } else {
+            state.beatPulse *= 0.88;
+          }
+        } else {
+          // Graceful BPM-driven preview animation when paused or before loading
+          const t = nowMs * 0.001;
+          const beatPhase = ((t * bpm) / 60) % 1;
+          const pulse = Math.pow(Math.max(0, 1 - beatPhase * 2.6), 2.2);
+          const energy = state.analysis.energy || 0.45;
+          const bassScale = (0.28 + energy * 0.42 + pulse * 0.32) * react;
+          const midScale = (0.24 + energy * 0.3 + Math.sin(t * 1.9) * 0.1) * react;
+          const highScale = (0.18 + (state.analysis.brightness || 0.4) * 0.35 + Math.cos(t * 2.7) * 0.08) * react;
+
+          state.smoothBass = state.smoothBass * 0.85 + bassScale * 0.15;
+          state.smoothMid = state.smoothMid * 0.85 + midScale * 0.15;
+          state.smoothHigh = state.smoothHigh * 0.85 + highScale * 0.15;
+          state.beatPulse = pulse * 0.75 * react;
+
+          for (let i = 0; i < 64; i++) {
+            const p = i / 64;
+            const shape = Math.exp(-p * 2.2) * bassScale + Math.sin(p * 10 + t * 2.5) * 0.12 + 0.14;
+            state.spec[i] = clamp(shape * (0.75 + 0.25 * Math.sin(t * 4 + i * 0.35)), 0.04, 1.0);
+          }
+          for (let i = 0; i < 128; i++) {
+            const p = i / 128;
+            state.wave[i] = (Math.sin(p * Math.PI * 6 + t * 4.2) * 0.28 + Math.sin(p * Math.PI * 14 - t * 2.6) * 0.12) * (0.5 + pulse * 0.5);
+          }
+        }
+      }
+
+      function spawnShockwave() {
+        if (state.shockwaves.length > 10) state.shockwaves.shift();
+        state.shockwaves.push({ r: 0.06, alpha: 0.9, speed: 0.42 + state.smoothBass * 0.35 });
+      }
+
+      // ============================================================
+      // 11. Vertical 9:16 Generative Renderers (6 Curated Styles)
+      // ============================================================
+      function drawTypographyOverlay(W, H, palette, layout) {
+        if (!state.showText) return;
+        const title = (el.titleInput.value || '').trim();
+        const sub = (el.subtitleInput.value || '').trim();
+        if (!title && !sub) return;
+
+        ctx.save();
+        ctx.textAlign = layout === 'left' ? 'left' : 'center';
+        const tx = layout === 'left' ? W * 0.09 : W * 0.5;
+        const ty = layout === 'top' ? H * 0.14 : (layout === 'editorial' ? H * 0.76 : H * 0.775);
+
+        // Subtle backing shadow for legibility
+        if (palette.shadow) {
+          ctx.shadowColor = palette.shadow;
+          ctx.shadowBlur = W * 0.03;
+          ctx.shadowOffsetY = 4;
+        }
+
+        // Metadata micro-line
+        const bpmText = `${state.analysis.bpm} BPM  ·  ${STYLES.find(s => s.id === state.activeStyle)?.name.toUpperCase() || ''}`;
+        ctx.font = `600 ${Math.round(W * 0.023)}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+        ctx.fillStyle = palette.accent;
+        ctx.fillText(bpmText, tx, ty - W * 0.085);
+
+        // Main Title (auto-fit width)
+        let fontSize = Math.round(W * 0.072);
+        ctx.font = `700 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif`;
+        const maxW = W * 0.82;
+        while (ctx.measureText(title).width > maxW && fontSize > W * 0.036) {
+          fontSize -= 3;
+          ctx.font = `700 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif`;
+        }
+        ctx.fillStyle = palette.title;
+        ctx.fillText(title, tx, ty);
+
+        // Subtitle
+        if (sub) {
+          ctx.shadowBlur = 0;
+          ctx.font = `500 ${Math.round(W * 0.031)}px -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif`;
+          ctx.fillStyle = palette.sub;
+          ctx.fillText(sub, tx, ty + W * 0.062);
+        }
+
+        // Progress hairline bar
+        if (state.audioBuffer) {
+          const trim = getEffectiveTrim();
+          const cur = getCurrentPlayTime();
+          const prog = clamp((cur - trim.start) / Math.max(0.1, trim.len), 0, 1);
+          const barW = W * 0.56;
+          const bx = layout === 'left' ? tx : (W - barW) * 0.5;
+          const by = ty + W * 0.115;
+          ctx.fillStyle = palette.trackBg;
+          ctx.fillRect(bx, by, barW, Math.max(3, W * 0.004));
+          ctx.fillStyle = palette.accent;
+          ctx.fillRect(bx, by, barW * prog, Math.max(3, W * 0.004));
+        }
+
+        ctx.restore();
+      }
+
+      function drawFilmGrain(W, H, alpha) {
+        if (!state.grainPattern) return;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = state.grainPattern;
+        ctx.fillRect(0, 0, W, H);
+        ctx.restore();
+      }
+
+      // ---- STYLE 1: LO-FI RAINY WINDOW & VINYL ----
+      function renderLofi(W, H, t, dt) {
+        const bass = state.smoothBass;
+        const mid = state.smoothMid;
+        const beat = state.beatPulse;
+
+        // Twilight gradient sky
+        const sky = ctx.createLinearGradient(0, 0, 0, H);
+        sky.addColorStop(0, '#121829');
+        sky.addColorStop(0.42, '#292742');
+        sky.addColorStop(0.74, '#6b424c');
+        sky.addColorStop(1, '#18141c');
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, W, H);
+
+        // Warm horizon glow
+        const hGlow = ctx.createRadialGradient(W * 0.5, H * 0.68, W * 0.04, W * 0.5, H * 0.68, W * (0.72 + bass * 0.18));
+        hGlow.addColorStop(0, `rgba(244, 168, 102, ${0.38 + beat * 0.14})`);
+        hGlow.addColorStop(0.55, 'rgba(182, 92, 86, 0.14)');
+        hGlow.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = hGlow;
+        ctx.fillRect(0, 0, W, H);
+
+        // Bokeh city lights
+        const bokehCount = Math.floor(state.bokeh.length * state.density);
+        for (let i = 0; i < bokehCount; i++) {
+          const b = state.bokeh[i];
+          const bx = ((b.x + Math.sin(t * 0.18 + b.phase) * 0.04 + 1) % 1) * W;
+          const by = ((b.y + Math.cos(t * 0.14 + b.phase) * 0.025 + 1) % 1) * H;
+          const br = b.r * W * (0.9 + bass * 0.25);
+          const col = b.hueShift > 0.55 ? '248, 190, 122' : (b.hueShift > 0.25 ? '224, 128, 118' : '142, 184, 232');
+          const bg = ctx.createRadialGradient(bx, by, 0, bx, by, br);
+          bg.addColorStop(0, `rgba(${col}, ${0.22 + mid * 0.12})`);
+          bg.addColorStop(0.65, `rgba(${col}, 0.06)`);
+          bg.addColorStop(1, `rgba(${col}, 0)`);
+          ctx.fillStyle = bg;
+          ctx.beginPath();
+          ctx.arc(bx, by, br, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Distant silhouette skyline
+        const rng = mulberry32(state.seed + 7);
+        ctx.fillStyle = 'rgba(14, 15, 24, 0.72)';
+        let sx = 0;
+        while (sx < W) {
+          const bw = W * (0.055 + rng() * 0.09);
+          const bh = H * (0.14 + rng() * 0.19);
+          ctx.fillRect(sx, H - bh, bw - 2, bh);
+          // Warm lit apartment windows
+          const cols = Math.floor(bw / (W * 0.022));
+          const rows = Math.floor(bh / (W * 0.028));
+          for (let r = 1; r < rows - 1; r++) {
+            for (let c = 1; c < cols; c++) {
+              if (rng() > 0.76) {
+                const flick = 0.35 + 0.3 * Math.sin(t * 1.4 + r * 3 + c * 5);
+                ctx.fillStyle = `rgba(255, 206, 134, ${flick})`;
+                ctx.fillRect(sx + c * W * 0.02, H - bh + r * W * 0.026, W * 0.009, W * 0.012);
+              }
+            }
+          }
+          ctx.fillStyle = 'rgba(14, 15, 24, 0.72)';
+          sx += bw;
+        }
+
+        // Centerpiece Spinning Vinyl Disc
+        const cx = W * 0.5;
+        const cy = H * 0.42;
+        const vr = W * (0.31 + beat * 0.012);
+
+        // Ambient glow behind vinyl
+        const vGlow = ctx.createRadialGradient(cx, cy, vr * 0.65, cx, cy, vr * 1.45);
+        vGlow.addColorStop(0, `rgba(242, 168, 108, ${0.35 + bass * 0.22})`);
+        vGlow.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = vGlow;
+        ctx.beginPath();
+        ctx.arc(cx, cy, vr * 1.45, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(t * (0.55 + (state.analysis.bpm / 220)));
+
+        // Outer disc
+        ctx.beginPath();
+        ctx.arc(0, 0, vr, 0, Math.PI * 2);
+        ctx.fillStyle = '#121318';
+        ctx.fill();
+        ctx.lineWidth = W * 0.004;
+        ctx.strokeStyle = 'rgba(255, 224, 190, 0.22)';
+        ctx.stroke();
+
+        // Concentric vinyl grooves
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.055)';
+        ctx.lineWidth = Math.max(1, W * 0.0014);
+        for (let r = vr * 0.42; r < vr * 0.94; r += vr * 0.042) {
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Specular sheen wedge
+        const sheen = ctx.createLinearGradient(-vr, -vr, vr, vr);
+        sheen.addColorStop(0, 'rgba(255,255,255,0)');
+        sheen.addColorStop(0.48, 'rgba(255,232,205,0.11)');
+        sheen.addColorStop(0.52, 'rgba(255,232,205,0.11)');
+        sheen.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = sheen;
+        ctx.beginPath();
+        ctx.arc(0, 0, vr * 0.97, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Center record label
+        const lr = vr * 0.35;
+        const lg = ctx.createLinearGradient(-lr, -lr, lr, lr);
+        lg.addColorStop(0, '#e89d65');
+        lg.addColorStop(1, '#9c4c53');
+        ctx.fillStyle = lg;
+        ctx.beginPath();
+        ctx.arc(0, 0, lr, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Label geometric accent
+        ctx.strokeStyle = 'rgba(255, 246, 232, 0.65)';
+        ctx.lineWidth = W * 0.003;
+        ctx.beginPath();
+        ctx.arc(0, 0, lr * 0.72, 0, Math.PI * 1.45);
+        ctx.stroke();
+
+        // Spindle hole
+        ctx.fillStyle = '#18141c';
+        ctx.beginPath();
+        ctx.arc(0, 0, lr * 0.14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Subtle Audio Equalizer Bars below vinyl
+        if (state.showSpectrum) {
+          const bars = 36;
+          const totalW = W * 0.68;
+          const bw = totalW / bars;
+          const baseY = H * 0.655;
+          for (let i = 0; i < bars; i++) {
+            const val = state.spec[Math.floor((i / bars) * 48)];
+            const bh = Math.max(4, val * H * 0.075);
+            const x = (W - totalW) * 0.5 + i * bw;
+            ctx.fillStyle = `rgba(246, 198, 146, ${0.35 + val * 0.55})`;
+            ctx.fillRect(x + bw * 0.2, baseY - bh * 0.5, bw * 0.6, bh);
+          }
+        }
+
+        // Falling Rain Streaks
+        const rainCount = Math.floor(state.rainDrops.length * state.density);
+        ctx.save();
+        ctx.lineCap = 'round';
+        for (let i = 0; i < rainCount; i++) {
+          const d = state.rainDrops[i];
+          d.y += d.speed * dt * (0.85 + bass * 0.45);
+          d.x -= d.speed * dt * 0.12;
+          if (d.y > 1.08) { d.y = -0.06; d.x = (d.x + 1.37) % 1; }
+          if (d.x < -0.05) d.x += 1.05;
+          const rx = d.x * W;
+          const ry = d.y * H;
+          const rlen = d.len * H;
+          ctx.strokeStyle = `rgba(232, 240, 255, ${d.alpha * 0.65})`;
+          ctx.lineWidth = d.width * (W / 1080);
+          ctx.beginPath();
+          ctx.moveTo(rx, ry);
+          ctx.lineTo(rx - rlen * 0.14, ry + rlen);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        drawTypographyOverlay(W, H, {
+          title: '#FAF3E8',
+          sub: 'rgba(246, 224, 200, 0.82)',
+          accent: '#F4B47C',
+          trackBg: 'rgba(255, 240, 220, 0.22)',
+          shadow: 'rgba(10, 8, 16, 0.7)'
+        }, 'center');
+        drawFilmGrain(W, H, 0.16);
+      }
+
+      // ---- STYLE 2: CYBER NEON PULSE (High-Energy Beat Shockwaves) ----
+      function renderNeon(W, H, t, dt) {
+        const bass = state.smoothBass;
+        const mid = state.smoothMid;
+        const beat = state.beatPulse;
+        const cx = W * 0.5;
+        const cy = H * 0.43;
+
+        // Deep obsidian canvas
+        const bg = ctx.createRadialGradient(cx, cy, W * 0.05, cx, cy, H * 0.75);
+        bg.addColorStop(0, '#10202e');
+        bg.addColorStop(0.45, '#090d14');
+        bg.addColorStop(1, '#04060a');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, W, H);
+
+        // Perspective receding tunnel rings
+        const ringCount = Math.floor(14 * state.density);
+        const speed = 0.32 + (state.analysis.bpm / 360) + bass * 0.25;
+        ctx.save();
+        for (let i = 0; i < ringCount; i++) {
+          const z = ((i / ringCount) + (t * speed) % 1) % 1;
+          const scale = Math.pow(z, 2.1);
+          const rad = W * 0.08 + scale * H * 0.72;
+          const sides = (state.seed % 3 === 0) ? 6 : 8;
+          ctx.beginPath();
+          for (let s = 0; s <= sides; s++) {
+            const ang = (s / sides) * Math.PI * 2 + t * 0.18 + z * 0.5;
+            const px = cx + Math.cos(ang) * rad;
+            const py = cy + Math.sin(ang) * rad;
+            if (s === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          const col = i % 2 === 0 ? `rgba(0, 234, 255, ${z * (0.28 + beat * 0.25)})` : `rgba(255, 58, 98, ${z * (0.22 + beat * 0.25)})`;
+          ctx.strokeStyle = col;
+          ctx.lineWidth = Math.max(1.5, z * W * 0.0055);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Beat-spawned shockwaves
+        for (let i = state.shockwaves.length - 1; i >= 0; i--) {
+          const sw = state.shockwaves[i];
+          sw.r += sw.speed * dt;
+          sw.alpha -= dt * 1.15;
+          if (sw.alpha <= 0) {
+            state.shockwaves.splice(i, 1);
+            continue;
+          }
+          ctx.beginPath();
+          ctx.arc(cx, cy, sw.r * W * 1.3, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(255, 196, 54, ${sw.alpha * 0.65})`;
+          ctx.lineWidth = W * 0.007 * sw.alpha;
+          ctx.stroke();
+        }
+
+        // Core plasma energy sphere
+        const coreR = W * (0.19 + bass * 0.045 + beat * 0.03);
+        const coreGlow = ctx.createRadialGradient(cx, cy, coreR * 0.1, cx, cy, coreR * 2.1);
+        coreGlow.addColorStop(0, `rgba(0, 240, 255, ${0.42 + beat * 0.28})`);
+        coreGlow.addColorStop(0.5, `rgba(255, 46, 91, ${0.18 + mid * 0.16})`);
+        coreGlow.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = coreGlow;
+        ctx.beginPath();
+        ctx.arc(cx, cy, coreR * 2.1, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 64-band Radial Circular FFT Spectrum Halo
+        if (state.showSpectrum) {
+          const bars = 64;
+          const baseR = coreR * 1.15;
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.lineCap = 'round';
+          for (let i = 0; i < bars; i++) {
+            const ang = (i / bars) * Math.PI * 2 - Math.PI * 0.5;
+            const val = state.spec[i];
+            const len = val * W * 0.24;
+            const x0 = Math.cos(ang) * baseR;
+            const y0 = Math.sin(ang) * baseR;
+            const x1 = Math.cos(ang) * (baseR + len);
+            const y1 = Math.sin(ang) * (baseR + len);
+            const mix = i / bars;
+            ctx.strokeStyle = mix < 0.5 ? `rgba(0, 238, 255, ${0.6 + val * 0.4})` : `rgba(255, 58, 98, ${0.6 + val * 0.4})`;
+            ctx.lineWidth = Math.max(3, W * 0.008);
+            ctx.beginPath();
+            ctx.moveTo(x0, y0);
+            ctx.lineTo(x1, y1);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // Inner crisp tech ring + waveform oscilloscope
+        ctx.beginPath();
+        ctx.arc(cx, cy, coreR, 0, Math.PI * 2);
+        ctx.fillStyle = '#070b12';
+        ctx.fill();
+        ctx.lineWidth = W * 0.005;
+        ctx.strokeStyle = '#00F0FF';
+        ctx.stroke();
+
+        // Live oscilloscope wave inside core
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, coreR * 0.92, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.beginPath();
+        for (let i = 0; i < 128; i++) {
+          const px = cx - coreR + (i / 127) * coreR * 2;
+          const py = cy + state.wave[i] * coreR * 0.72;
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.strokeStyle = '#FFB800';
+        ctx.lineWidth = W * 0.0055;
+        ctx.stroke();
+        ctx.restore();
+
+        // Chromatic pulse flash on hard kick
+        if (beat > 0.62) {
+          ctx.fillStyle = `rgba(0, 240, 255, ${(beat - 0.62) * 0.14})`;
+          ctx.fillRect(0, 0, W, H);
+        }
+
+        drawTypographyOverlay(W, H, {
+          title: '#FFFFFF',
+          sub: 'rgba(202, 232, 248, 0.85)',
+          accent: '#00F0FF',
+          trackBg: 'rgba(255, 255, 255, 0.18)',
+          shadow: 'rgba(0, 238, 255, 0.35)'
+        }, 'center');
+      }
+
+      // ---- STYLE 3: SUNSET RETRO HORIZON ----
+      function renderSunset(W, H, t, dt) {
+        const bass = state.smoothBass;
+        const mid = state.smoothMid;
+        const beat = state.beatPulse;
+        const horizonY = H * 0.56;
+
+        // Sunset Sky Gradient
+        const sky = ctx.createLinearGradient(0, 0, 0, horizonY);
+        sky.addColorStop(0, '#0f1b2d');
+        sky.addColorStop(0.35, '#3b2b42');
+        sky.addColorStop(0.72, '#c84b44');
+        sky.addColorStop(1, '#f7b955');
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, W, horizonY + 2);
+
+        // Twinkling upper stars
+        const rng = mulberry32(state.seed + 31);
+        const starCnt = Math.floor(65 * state.density);
+        for (let i = 0; i < starCnt; i++) {
+          const sx = rng() * W;
+          const sy = rng() * horizonY * 0.62;
+          const tw = 0.25 + 0.65 * Math.abs(Math.sin(t * (1 + rng() * 2) + i));
+          ctx.fillStyle = `rgba(255, 244, 214, ${tw})`;
+          ctx.beginPath();
+          ctx.arc(sx, sy, (1 + rng() * 2.2) * (W / 1080), 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Oversized Striped Retro Sun
+        const sunX = W * 0.5;
+        const sunY = horizonY - W * 0.19;
+        const sunR = W * (0.29 + bass * 0.028 + beat * 0.015);
+
+        const corona = ctx.createRadialGradient(sunX, sunY, sunR * 0.7, sunX, sunY, sunR * 2.1);
+        corona.addColorStop(0, `rgba(255, 198, 92, ${0.42 + beat * 0.18})`);
+        corona.addColorStop(0.55, 'rgba(228, 86, 72, 0.16)');
+        corona.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = corona;
+        ctx.beginPath();
+        ctx.arc(sunX, sunY, sunR * 2.1, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2);
+        ctx.clip();
+        const sunGrad = ctx.createLinearGradient(sunX, sunY - sunR, sunX, sunY + sunR);
+        sunGrad.addColorStop(0, '#fff2a6');
+        sunGrad.addColorStop(0.45, '#f9a848');
+        sunGrad.addColorStop(1, '#d94048');
+        ctx.fillStyle = sunGrad;
+        ctx.fillRect(sunX - sunR, sunY - sunR, sunR * 2, sunR * 2);
+
+        // Horizontal retro sun cutout slices
+        ctx.fillStyle = '#c84b44';
+        for (let i = 0; i < 6; i++) {
+          const frac = 0.52 + i * 0.085;
+          const sy = sunY - sunR + frac * sunR * 2;
+          const sh = (2 + i * 2.8) * (W / 1080);
+          ctx.fillRect(sunX - sunR, sy, sunR * 2, sh);
+        }
+        ctx.restore();
+
+        // Distant mountain ridge silhouettes
+        ctx.fillStyle = '#1b1829';
+        ctx.beginPath();
+        ctx.moveTo(0, horizonY);
+        const pts = 18;
+        for (let i = 0; i <= pts; i++) {
+          const px = (i / pts) * W;
+          const edgeBoost = Math.abs((i / pts) - 0.5) * 2;
+          const mh = (0.02 + edgeBoost * 0.095 * (0.5 + rng() * 0.8)) * H;
+          ctx.lineTo(px, horizonY - mh);
+        }
+        ctx.lineTo(W, horizonY);
+        ctx.closePath();
+        ctx.fill();
+
+        // Ocean Reflection Surface
+        const sea = ctx.createLinearGradient(0, horizonY, 0, H);
+        sea.addColorStop(0, '#2a1d32');
+        sea.addColorStop(0.42, '#141729');
+        sea.addColorStop(1, '#090c18');
+        ctx.fillStyle = sea;
+        ctx.fillRect(0, horizonY, W, H - horizonY);
+
+        // Horizon golden shimmer line
+        ctx.fillStyle = `rgba(255, 212, 128, ${0.55 + beat * 0.3})`;
+        ctx.fillRect(0, horizonY - 2, W, 4);
+
+        // Audio-reactive Ocean Sun Reflection Bars
+        const rows = 28;
+        for (let i = 0; i < rows; i++) {
+          const frac = i / rows;
+          const y = horizonY + Math.pow(frac, 1.35) * (H - horizonY) * 0.82;
+          const specVal = state.spec[Math.min(63, i * 2)];
+          const barW = W * (0.55 * (1 - frac * 0.65)) * (0.5 + specVal * 0.85);
+          const sway = Math.sin(t * 2.4 + i * 0.7) * W * 0.025;
+          const hBar = Math.max(3, (3 + frac * 11) * (W / 1080));
+          ctx.fillStyle = `rgba(252, ${Math.round(196 - frac * 90)}, ${Math.round(98 - frac * 40)}, ${(1 - frac * 0.65) * (0.35 + specVal * 0.55)})`;
+          ctx.fillRect(W * 0.5 - barW * 0.5 + sway, y, barW, hBar);
+        }
+
+        // Smooth Live Horizon Waveform
+        if (state.showSpectrum) {
+          ctx.beginPath();
+          for (let i = 0; i < 128; i++) {
+            const x = (i / 127) * W;
+            const y = horizonY + state.wave[i] * H * 0.055;
+            if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          }
+          ctx.strokeStyle = 'rgba(255, 236, 178, 0.85)';
+          ctx.lineWidth = W * 0.004;
+          ctx.stroke();
+        }
+
+        drawTypographyOverlay(W, H, {
+          title: '#FFF5E1',
+          sub: 'rgba(255, 224, 180, 0.86)',
+          accent: '#F9C452',
+          trackBg: 'rgba(255, 230, 180, 0.22)',
+          shadow: 'rgba(12, 10, 22, 0.75)'
+        }, 'center');
+        drawFilmGrain(W, H, 0.11);
+      }
+
+      // ---- STYLE 4: LIQUID AURORA SILK ----
+      function renderAurora(W, H, t, dt) {
+        const bass = state.smoothBass;
+        const mid = state.smoothMid;
+        const high = state.smoothHigh;
+        const beat = state.beatPulse;
+
+        // Deep Nordic night sky
+        const bg = ctx.createLinearGradient(0, 0, 0, H);
+        bg.addColorStop(0, '#071117');
+        bg.addColorStop(0.5, '#0c2029');
+        bg.addColorStop(1, '#08131a');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, W, H);
+
+        // Multi-layered flowing aurora silk curtains
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        const layers = [
+          { yBase: 0.34, amp: 0.11, freq: 2.1, speed: 0.42, c1: 'rgba(22, 212, 168, 0.42)', c2: 'rgba(18, 128, 152, 0.0)' },
+          { yBase: 0.44, amp: 0.13, freq: 1.7, speed: -0.34, c1: 'rgba(94, 226, 212, 0.34)', c2: 'rgba(24, 98, 122, 0.0)' },
+          { yBase: 0.52, amp: 0.09, freq: 2.8, speed: 0.52, c1: 'rgba(242, 202, 134, 0.28)', c2: 'rgba(218, 122, 92, 0.0)' }
+        ];
+
+        for (let l = 0; l < layers.length; l++) {
+          const ly = layers[l];
+          const ribbonH = H * (0.28 + bass * 0.12);
+          ctx.beginPath();
+          const steps = 42;
+          for (let i = 0; i <= steps; i++) {
+            const u = i / steps;
+            const x = u * W;
+            const specBoost = state.spec[Math.floor(u * 40)] * H * 0.055;
+            const y = H * ly.yBase
+              + Math.sin(u * Math.PI * ly.freq + t * ly.speed + l * 1.4) * H * ly.amp * (0.75 + mid * 0.55)
+              + Math.cos(u * Math.PI * 3.3 - t * 0.35 + state.seed) * H * 0.035
+              - specBoost;
+            if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          }
+          ctx.lineTo(W, H * ly.yBase + ribbonH);
+          ctx.lineTo(0, H * ly.yBase + ribbonH);
+          ctx.closePath();
+
+          const g = ctx.createLinearGradient(0, H * (ly.yBase - 0.16), 0, H * (ly.yBase + 0.26));
+          g.addColorStop(0, ly.c2);
+          g.addColorStop(0.35, ly.c1);
+          g.addColorStop(1, ly.c2);
+          ctx.fillStyle = g;
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // Luminous drifting stardust motes
+        const moteCount = Math.floor(state.embers.length * 0.65 * state.density);
+        for (let i = 0; i < moteCount; i++) {
+          const p = state.embers[i];
+          p.y += p.vy * dt * 0.35;
+          p.x += Math.sin(t * 0.9 + p.phase) * dt * 0.015;
+          if (p.y < -0.05) { p.y = 1.05; p.x = (p.x + 0.37) % 1; }
+          const alpha = (0.2 + high * 0.45) * (0.5 + 0.5 * Math.sin(t * 2.2 + p.phase));
+          ctx.fillStyle = i % 3 === 0 ? `rgba(244, 218, 162, ${alpha})` : `rgba(148, 242, 224, ${alpha})`;
+          ctx.beginPath();
+          ctx.arc(p.x * W, p.y * H, p.size * (W / 1080), 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Serene Glassmorphic Center Emblem
+        const cx = W * 0.5;
+        const cy = H * 0.43;
+        const r = W * (0.25 + beat * 0.015);
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.055)';
+        ctx.fill();
+        ctx.lineWidth = W * 0.0028;
+        ctx.strokeStyle = 'rgba(202, 248, 238, 0.38)';
+        ctx.stroke();
+
+        // Organic closed harmonic loop inside emblem
+        if (state.showSpectrum) {
+          ctx.beginPath();
+          const pts = 72;
+          for (let i = 0; i <= pts; i++) {
+            const ang = (i / pts) * Math.PI * 2;
+            const sVal = state.spec[i % 48];
+            const rr = r * (0.58 + sVal * 0.32 + Math.sin(ang * 3 + t * 1.4) * 0.05);
+            const px = cx + Math.cos(ang) * rr;
+            const py = cy + Math.sin(ang) * rr;
+            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.strokeStyle = 'rgba(244, 214, 152, 0.85)';
+          ctx.lineWidth = W * 0.0045;
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        drawTypographyOverlay(W, H, {
+          title: '#F4FBF9',
+          sub: 'rgba(206, 238, 232, 0.82)',
+          accent: '#7CE8D2',
+          trackBg: 'rgba(210, 245, 238, 0.2)',
+          shadow: 'rgba(5, 16, 22, 0.65)'
+        }, 'center');
+      }
+
+      // ---- STYLE 5: MINIMAL EDITORIAL COVER ----
+      function renderEditorial(W, H, t) {
+        const bass = state.smoothBass;
+        const mid = state.smoothMid;
+        const beat = state.beatPulse;
+        const isBrightTrack = (state.analysis.brightness || 0.45) >= 0.42;
+
+        const paperBg = isBrightTrack ? '#F3EEE5' : '#16171B';
+        const inkMain = isBrightTrack ? '#1A1B1E' : '#F4F0E8';
+        const inkSub = isBrightTrack ? 'rgba(26,27,30,0.65)' : 'rgba(244,240,232,0.65)';
+        const accent = isBrightTrack ? '#D84A32' : '#E87A48';
+        const ruleCol = isBrightTrack ? 'rgba(26,27,30,0.16)' : 'rgba(244,240,232,0.16)';
+
+        ctx.fillStyle = paperBg;
+        ctx.fillRect(0, 0, W, H);
+
+        // Top Swiss editorial header hairline
+        const pad = W * 0.09;
+        ctx.fillStyle = inkSub;
+        ctx.font = `600 ${Math.round(W * 0.022)}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+        ctx.textAlign = 'left';
+        ctx.fillText(`EDITION NO.${String(state.seed % 999).padStart(3, '0')}`, pad, H * 0.09);
+        ctx.textAlign = 'right';
+        ctx.fillText(`9:16 VERTICAL AUDIO`, W - pad, H * 0.09);
+
+        ctx.strokeStyle = ruleCol;
+        ctx.lineWidth = Math.max(1.5, W * 0.002);
+        ctx.beginPath();
+        ctx.moveTo(pad, H * 0.105);
+        ctx.lineTo(W - pad, H * 0.105);
+        ctx.stroke();
+
+        // Centered Generative Square Album Art Tile (seeded from audio)
+        const tileSize = W - pad * 2;
+        const tileX = pad;
+        const tileY = H * 0.14;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(tileX, tileY, tileSize, tileSize);
+        ctx.clip();
+
+        const rng = mulberry32(state.seed);
+        const palettes = [
+          ['#1E2B38', '#D84A32', '#F2C17D', '#EAE3D5'],
+          ['#1B2A27', '#E07A5F', '#F2CC8F', '#3D405B'],
+          ['#22242A', '#2A8C82', '#E9C46A', '#E76F51']
+        ];
+        const pal = palettes[state.seed % palettes.length];
+
+        // Tile background
+        ctx.fillStyle = pal[0];
+        ctx.fillRect(tileX, tileY, tileSize, tileSize);
+
+        // Reactive Bauhaus / Modernist Shapes
+        const cx = tileX + tileSize * 0.5;
+        const cy = tileY + tileSize * 0.5;
+
+        // Large shifting organic gradient disc
+        const orbR = tileSize * (0.42 + bass * 0.08);
+        const og = ctx.createRadialGradient(
+          cx + Math.cos(t * 0.5) * tileSize * 0.08,
+          cy + Math.sin(t * 0.4) * tileSize * 0.08,
+          orbR * 0.1,
+          cx, cy, orbR * 1.15
+        );
+        og.addColorStop(0, pal[2]);
+        og.addColorStop(0.55, pal[1]);
+        og.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = og;
+        ctx.beginPath();
+        ctx.arc(cx, cy, orbR * 1.15, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Geometric arcs & lines seeded by track
+        for (let i = 0; i < 6; i++) {
+          const sx = tileX + rng() * tileSize;
+          const sy = tileY + rng() * tileSize;
+          const sr = tileSize * (0.1 + rng() * 0.25) * (0.94 + beat * 0.12);
+          ctx.beginPath();
+          const a0 = rng() * Math.PI * 2 + t * (i % 2 === 0 ? 0.18 : -0.14);
+          ctx.arc(sx, sy, sr, a0, a0 + Math.PI * (0.6 + rng() * 0.9));
+          ctx.strokeStyle = i % 2 === 0 ? pal[3] : pal[2];
+          ctx.globalAlpha = 0.72;
+          ctx.lineWidth = tileSize * (0.012 + (i % 3) * 0.01);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+
+        // Crisp center circle stamp
+        ctx.beginPath();
+        ctx.arc(cx, cy, tileSize * (0.13 + mid * 0.03), 0, Math.PI * 2);
+        ctx.fillStyle = pal[3];
+        ctx.fill();
+        ctx.restore();
+
+        // Clean border around album tile
+        ctx.strokeStyle = ruleCol;
+        ctx.lineWidth = Math.max(2, W * 0.0025);
+        ctx.strokeRect(tileX, tileY, tileSize, tileSize);
+
+        // Minimalist Crisp Bar Equalizer below cover art
+        if (state.showSpectrum) {
+          const eqY = tileY + tileSize + H * 0.055;
+          const bars = 40;
+          const bw = tileSize / bars;
+          for (let i = 0; i < bars; i++) {
+            const val = state.spec[Math.floor((i / bars) * 52)];
+            const bh = Math.max(4, val * H * 0.055);
+            ctx.fillStyle = i % 5 === 0 ? accent : inkMain;
+            ctx.globalAlpha = i % 5 === 0 ? 0.95 : 0.75;
+            ctx.fillRect(tileX + i * bw, eqY - bh * 0.5, Math.max(3, bw * 0.55), bh);
+          }
+          ctx.globalAlpha = 1;
+        }
+
+        drawTypographyOverlay(W, H, {
+          title: inkMain,
+          sub: inkSub,
+          accent: accent,
+          trackBg: ruleCol,
+          shadow: null
+        }, 'left');
+
+        drawFilmGrain(W, H, isBrightTrack ? 0.09 : 0.14);
+      }
+
+      // ---- STYLE 6: INK & EMBERS (Dramatic Eclipse & Rising Sparks) ----
+      function renderKinetic(W, H, t, dt) {
+        const bass = state.smoothBass;
+        const mid = state.smoothMid;
+        const beat = state.beatPulse;
+        const cx = W * 0.5;
+        const cy = H * 0.42;
+
+        // Volcanic obsidian backdrop
+        const bg = ctx.createRadialGradient(cx, cy, W * 0.05, cx, cy, H * 0.8);
+        bg.addColorStop(0, `rgba(62, 22, 14, ${0.85 + beat * 0.15})`);
+        bg.addColorStop(0.45, '#120e10');
+        bg.addColorStop(1, '#070607');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, W, H);
+
+        // Rising incandescent ember sparks
+        const emberCount = Math.floor(state.embers.length * state.density);
+        for (let i = 0; i < emberCount; i++) {
+          const e = state.embers[i];
+          const surge = 1 + bass * 2.4 + beat * 2.8;
+          e.y += e.vy * dt * surge;
+          e.x += (e.vx + Math.sin(t * 2.6 + e.phase) * 0.05) * dt;
+          if (e.y < -0.05) {
+            e.y = 1.05;
+            e.x = (e.x + 0.618) % 1;
+          }
+          const px = e.x * W;
+          const py = e.y * H;
+          const rad = e.size * (W / 1080) * (0.8 + beat * 0.5);
+          const g = ctx.createRadialGradient(px, py, 0, px, py, rad * 3);
+          g.addColorStop(0, 'rgba(255, 246, 210, 0.95)');
+          g.addColorStop(0.4, 'rgba(255, 134, 34, 0.65)');
+          g.addColorStop(1, 'rgba(255, 60, 15, 0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(px, py, rad * 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Solar-flare eclipse corona
+        const eclipseR = W * (0.24 + bass * 0.03);
+        const flare = ctx.createRadialGradient(cx, cy, eclipseR * 0.85, cx, cy, eclipseR * (2.2 + beat * 0.45));
+        flare.addColorStop(0, 'rgba(255, 232, 165, 0.9)');
+        flare.addColorStop(0.28, `rgba(255, 114, 28, ${0.55 + beat * 0.25})`);
+        flare.addColorStop(0.65, 'rgba(165, 28, 16, 0.16)');
+        flare.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = flare;
+        ctx.beginPath();
+        ctx.arc(cx, cy, eclipseR * (2.2 + beat * 0.45), 0, Math.PI * 2);
+        ctx.fill();
+
+        // Radial flame / ink-burst spikes reacting to spectrum
+        if (state.showSpectrum) {
+          ctx.save();
+          ctx.translate(cx, cy);
+          const count = 48;
+          for (let i = 0; i < count; i++) {
+            const ang = (i / count) * Math.PI * 2 + t * 0.15;
+            const val = state.spec[i];
+            const len = eclipseR * (0.14 + val * 0.85);
+            ctx.save();
+            ctx.rotate(ang);
+            const grad = ctx.createLinearGradient(eclipseR, 0, eclipseR + len, 0);
+            grad.addColorStop(0, 'rgba(255, 238, 192, 0.95)');
+            grad.addColorStop(0.5, 'rgba(255, 120, 28, 0.72)');
+            grad.addColorStop(1, 'rgba(255, 50, 10, 0)');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.moveTo(eclipseR * 0.96, -W * 0.008);
+            ctx.lineTo(eclipseR + len, 0);
+            ctx.lineTo(eclipseR * 0.96, W * 0.008);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          }
+          ctx.restore();
+        }
+
+        // Solid dark obsidian eclipse core
+        ctx.beginPath();
+        ctx.arc(cx, cy, eclipseR, 0, Math.PI * 2);
+        ctx.fillStyle = '#090708';
+        ctx.fill();
+        ctx.lineWidth = W * 0.004;
+        ctx.strokeStyle = `rgba(255, 198, 110, ${0.5 + beat * 0.45})`;
+        ctx.stroke();
+
+        // Shockwave rings
+        for (let i = state.shockwaves.length - 1; i >= 0; i--) {
+          const sw = state.shockwaves[i];
+          sw.r += sw.speed * dt;
+          sw.alpha -= dt * 1.1;
+          if (sw.alpha <= 0) {
+            state.shockwaves.splice(i, 1);
+            continue;
+          }
+          ctx.beginPath();
+          ctx.arc(cx, cy, eclipseR + sw.r * W * 0.9, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(255, 152, 48, ${sw.alpha * 0.65})`;
+          ctx.lineWidth = W * 0.005 * sw.alpha;
+          ctx.stroke();
+        }
+
+        // Framing poster lines
+        ctx.strokeStyle = 'rgba(255, 184, 96, 0.25)';
+        ctx.lineWidth = Math.max(1.5, W * 0.002);
+        ctx.strokeRect(W * 0.055, H * 0.04, W * 0.89, H * 0.92);
+
+        drawTypographyOverlay(W, H, {
+          title: '#FFF8EE',
+          sub: 'rgba(248, 206, 166, 0.85)',
+          accent: '#FF9B32',
+          trackBg: 'rgba(255, 184, 96, 0.2)',
+          shadow: 'rgba(0, 0, 0, 0.85)'
+        }, 'center');
+        drawFilmGrain(W, H, 0.14);
+      }
+
+      // ============================================================
+      // 12. Main Animation Loop
+      // ============================================================
+      let lastFrameMs = performance.now();
+
+      function tick(nowMs) {
+        const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastFrameMs) / 1000));
+        lastFrameMs = nowMs;
+        const t = nowMs * 0.001;
+
+        updateAudioFeatures(nowMs);
+
+        const W = el.canvas.width;
+        const H = el.canvas.height;
+
+        switch (state.activeStyle) {
+          case 'lofi': renderLofi(W, H, t, dt); break;
+          case 'neon': renderNeon(W, H, t, dt); break;
+          case 'sunset': renderSunset(W, H, t, dt); break;
+          case 'aurora': renderAurora(W, H, t, dt); break;
+          case 'editorial': renderEditorial(W, H, t, dt); break;
+          case 'kinetic': renderKinetic(W, H, t, dt); break;
+          default: renderLofi(W, H, t, dt);
+        }
+
+        // Update transport time & trim loop / recording check
+        if (state.audioBuffer) {
+          const cur = getCurrentPlayTime();
+          const trim = getEffectiveTrim();
+          el.timeDisplay.textContent = `${formatTime(cur)} / ${formatTime(state.duration)}`;
+
+          if (state.isPlaying) {
+            drawWaveform();
+            if (state.isRecording) {
+              const elapsed = (nowMs - state.recordStartTime) / 1000;
+              const pct = clamp((elapsed / Math.max(0.5, state.recordTargetDur)) * 100, 0, 100);
+              el.recTimer.textContent = `${formatTime(elapsed)} / ${formatTime(state.recordTargetDur)}`;
+              el.exportProgressBar.style.width = `${pct.toFixed(1)}%`;
+              el.exportPctText.textContent = `${Math.round(pct)}%`;
+              el.exportStatusText.textContent = `세로 영상 녹화 중 (${state.width}×${state.height})...`;
+              if (elapsed >= state.recordTargetDur || cur >= state.duration - 0.05) {
+                finishVideoRecording();
+              }
+            } else if (cur >= trim.end) {
+              // Loop cleanly within selected Shorts trim segment
+              startPlayback(trim.start);
+            }
+          }
+        }
+
+        requestAnimationFrame(tick);
+      }
+
+      // ============================================================
+      // 13. Export: 9:16 PNG Image & 9:16 Video with Synced MP3 Audio
+      // ============================================================
+      function addDownloadCard(blob, filename, kindLabel, previewUrl) {
+        el.downloadsArea.classList.remove('hidden');
+        const url = previewUrl || URL.createObjectURL(blob);
+        const sizeMb = (blob.size / (1024 * 1024)).toFixed(2);
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between gap-2 p-2 rounded-xl border border-[var(--border)] bg-[var(--background)]';
+        row.innerHTML = `
+          <div class="min-w-0">
+            <div class="text-xs font-medium truncate">${filename}</div>
+            <div class="text-[11px] text-[var(--muted-foreground)]">${kindLabel} · ${sizeMb} MB</div>
+          </div>
+          <a href="${url}" download="${filename}" class="px-2.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium shrink-0 hover:opacity-90 transition">
+            저장
+          </a>
+        `;
+        el.downloadsList.prepend(row);
+        while (el.downloadsList.children.length > 4) {
+          el.downloadsList.removeChild(el.downloadsList.lastChild);
+        }
+
+        // Trigger immediate download
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
+
+      function exportVerticalImage() {
+        el.canvas.toBlob(blob => {
+          if (!blob) return;
+          const filename = `${state.trackName}_${state.activeStyle}_9x16.png`;
+          addDownloadCard(blob, filename, `세로 이미지 ${state.width}×${state.height} PNG`);
+        }, 'image/png');
+      }
+
+      function pickSupportedVideoMime() {
+        const candidates = [
+          { mime: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', ext: 'mp4' },
+          { mime: 'video/mp4', ext: 'mp4' },
+          { mime: 'video/webm;codecs=vp9,opus', ext: 'webm' },
+          { mime: 'video/webm;codecs=vp8,opus', ext: 'webm' },
+          { mime: 'video/webm', ext: 'webm' }
+        ];
+        if (typeof MediaRecorder === 'undefined') return null;
+        for (const c of candidates) {
+          if (MediaRecorder.isTypeSupported(c.mime)) return c;
+        }
+        return { mime: '', ext: 'webm' };
+      }
+
+      function startVideoRecording() {
+        if (!state.audioBuffer || state.isRecording) return;
+        const chosen = pickSupportedVideoMime();
+        if (!chosen) {
+          el.codecNote.textContent = '이 브라우저에서는 영상 녹화(MediaRecorder)를 지원하지 않습니다. PNG 이미지 저장을 사용해 주세요.';
+          return;
+        }
+
+        ensureAudioContext();
+        const trim = getEffectiveTrim();
+        state.recordTargetDur = trim.len;
+        state.recordedChunks = [];
+
+        const videoStream = el.canvas.captureStream(30);
+        const tracks = [...videoStream.getVideoTracks()];
+        if (state.mediaDest && state.mediaDest.stream.getAudioTracks().length > 0) {
+          tracks.push(...state.mediaDest.stream.getAudioTracks());
+        }
+        const combined = new MediaStream(tracks);
+
+        const options = chosen.mime ? { mimeType: chosen.mime, videoBitsPerSecond: 6500000 } : { videoBitsPerSecond: 6500000 };
+        let recorder;
+        try {
+          recorder = new MediaRecorder(combined, options);
+        } catch (_) {
+          recorder = new MediaRecorder(combined);
+        }
+
+        recorder.ondataavailable = e => {
+          if (e.data && e.data.size > 0) state.recordedChunks.push(e.data);
+        };
+        recorder.onstop = () => {
+          const blob = new Blob(state.recordedChunks, { type: chosen.mime || 'video/webm' });
+          const filename = `${state.trackName}_${state.activeStyle}_shorts_9x16.${chosen.ext}`;
+          addDownloadCard(blob, filename, `세로 쇼츠 영상 ${state.width}×${state.height} (${chosen.ext.toUpperCase()})`);
+          state.isRecording = false;
+          state.recorder = null;
+          el.recHud.classList.add('hidden');
+          el.exportProgressBox.classList.add('hidden');
+          el.exportVideoBtn.disabled = false;
+          el.exportVideoLabel.textContent = '쇼츠 영상 생성';
+        };
+
+        state.recorder = recorder;
+        state.isRecording = true;
+        state.recordStartTime = performance.now();
+
+        el.recHud.classList.remove('hidden');
+        el.exportProgressBox.classList.remove('hidden');
+        el.exportVideoBtn.disabled = true;
+        el.exportVideoLabel.textContent = '영상 녹화 중...';
+
+        startPlayback(trim.start);
+        recorder.start(250);
+      }
+
+      function finishVideoRecording() {
+        if (!state.isRecording || !state.recorder) return;
+        const rec = state.recorder;
+        state.isRecording = false;
+        stopPlayback(false);
+        if (rec.state !== 'inactive') {
+          rec.stop();
+        }
+      }
+
+      // ============================================================
+      // 14. Event Wiring
+      // ============================================================
+      el.headerUploadBtn.addEventListener('click', () => el.fileInput.click());
+      el.fileInput.addEventListener('change', e => {
+        if (e.target.files && e.target.files[0]) {
+          handleFileUpload(e.target.files[0]);
+          e.target.value = '';
+        }
+      });
+
+      // Drag and drop on dropzone & whole document
+      ['dragenter', 'dragover'].forEach(evt => {
+        el.dropZone.addEventListener(evt, e => {
+          e.preventDefault();
+          el.dropZone.classList.add('drop-active');
+        });
+      });
+      ['dragleave', 'drop'].forEach(evt => {
+        el.dropZone.addEventListener(evt, e => {
+          e.preventDefault();
+          el.dropZone.classList.remove('drop-active');
+        });
+      });
+      el.dropZone.addEventListener('drop', e => {
+        const file = e.dataTransfer?.files?.[0];
+        if (file) handleFileUpload(file);
+      });
+      window.addEventListener('dragover', e => e.preventDefault());
+      window.addEventListener('drop', e => {
+        e.preventDefault();
+        if (e.target.closest('#dropZone')) return;
+        const file = e.dataTransfer?.files?.[0];
+        if (file) handleFileUpload(file);
+      });
+
+      // Demo buttons
+      document.querySelectorAll('.demo-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          ensureAudioContext();
+          el.analyzingOverlay.classList.remove('hidden');
+          const demo = await generateDemoTrack(btn.dataset.demo);
+          await loadAudioBuffer(demo.buffer, demo.file, { title: demo.title, subtitle: demo.artist });
+        });
+      });
+
+      // Transport
+      el.playPauseBtn.addEventListener('click', () => {
+        if (!state.audioBuffer) return;
+        if (state.isPlaying) {
+          stopPlayback(true);
+        } else {
+          startPlayback(state.playbackOffset);
+        }
+      });
+
+      el.muteBtn.addEventListener('click', () => {
+        state.isMuted = !state.isMuted;
+        if (state.gainNode) state.gainNode.gain.value = state.isMuted ? 0 : 1;
+        el.muteBtn.textContent = state.isMuted ? '🔇' : '🔊';
+      });
+
+      // Duration buttons
+      document.querySelectorAll('.dur-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.trimLength = Number(btn.dataset.dur);
+          document.querySelectorAll('.dur-btn').forEach(b => {
+            const active = b === btn;
+            b.className = active
+              ? 'dur-btn px-2 py-1 rounded-md border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer'
+              : 'dur-btn px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] cursor-pointer';
+          });
+          updateTrimUI();
+        });
+      });
+
+      // Click waveform to reposition trim start & jump playback
+      el.waveformCanvas.addEventListener('click', e => {
+        if (!state.audioBuffer) return;
+        const rect = el.waveformCanvas.getBoundingClientRect();
+        const ratio = clamp((e.clientX - rect.left) / rect.width, 0, 1);
+        const dur = state.duration;
+        const len = state.trimLength === 0 ? dur : Math.min(state.trimLength, dur);
+        state.trimStart = clamp(ratio * dur, 0, Math.max(0, dur - Math.min(len, 1)));
+        state.playbackOffset = state.trimStart;
+        updateTrimUI();
+        if (state.isPlaying && !state.isRecording) {
+          startPlayback(state.trimStart);
+        }
+      });
+
+      el.jumpHighlightBtn.addEventListener('click', () => {
+        if (!state.audioBuffer) return;
+        state.trimStart = state.highlightStart;
+        state.playbackOffset = state.trimStart;
+        updateTrimUI();
+        if (state.isPlaying) startPlayback(state.trimStart);
+      });
+
+      el.applyAutoStyleBtn.addEventListener('click', () => {
+        selectStyle(state.analysis.recommendedStyle, true);
+      });
+
+      el.reseedBtn.addEventListener('click', () => {
+        state.seed = Math.floor(Math.random() * 900000) + 1000;
+        initParticles(state.seed);
+      });
+
+      el.safeZoneToggle.addEventListener('change', e => {
+        el.safeZoneOverlay.classList.toggle('hidden', !e.target.checked);
+      });
+
+      el.showTextToggle.addEventListener('change', e => {
+        state.showText = e.target.checked;
+      });
+      el.showSpectrumToggle.addEventListener('change', e => {
+        state.showSpectrum = e.target.checked;
+      });
+
+      el.reactivityRange.addEventListener('input', e => {
+        state.reactivity = Number(e.target.value);
+        el.reactVal.textContent = `${state.reactivity.toFixed(1)}×`;
+      });
+
+      el.densityRange.addEventListener('input', e => {
+        state.density = Number(e.target.value);
+        const labels = { 0.5: '절제', 0.75: '약간 적음', 1: '보통', 1.25: '풍부', 1.5: '최대' };
+        el.densityVal.textContent = labels[state.density] || '보통';
+      });
+
+      el.resolutionSelect.addEventListener('change', e => {
+        const [w, h] = e.target.value.split('x').map(Number);
+        state.width = w;
+        state.height = h;
+        el.canvas.width = w;
+        el.canvas.height = h;
+        el.resBadge.textContent = `${w}×${h}`;
+      });
+
+      el.exportImageBtn.addEventListener('click', exportVerticalImage);
+      el.exportVideoBtn.addEventListener('click', startVideoRecording);
+      el.stopRecordBtn.addEventListener('click', finishVideoRecording);
+
+      window.addEventListener('themechange', drawWaveform);
+
+      // ============================================================
+      // 15. Bootstrap
+      // ============================================================
+      const detectedCodec = pickSupportedVideoMime();
+      if (detectedCodec && detectedCodec.ext) {
+        el.codecNote.textContent = `영상 생성 시 선택한 구간의 MP3 오디오와 세로 비주얼이 실시간 합성되어 ${detectedCodec.ext.toUpperCase()} 파일로 저장됩니다.`;
+      }
+
+      createGrainPattern();
+      initParticles(state.seed);
+      renderStyleCards();
+      drawWaveform();
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>
