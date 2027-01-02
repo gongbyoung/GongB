@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>COSMIC SCENIC — Mobile MV</title>
+  <link rel="stylesheet" href="css/mobile.css">
+  <script src="vendor/mp4-muxer.js"></script>
+</head>
+<body>
+  <div class="mobile-shell" id="mobileShell">
+
+    <!-- ① 상단 영상 뷰포트 (항상 화면 상단 58% 점유, 탭 시 100% 풀스크린 감상) -->
+    <section class="mobile-viewport" id="canvasZone">
+      <canvas id="mainCanvas" class="main-canvas"></canvas>
+
+      <button class="immersive-btn" id="btnImmersive" type="button">⛶ 전체화면</button>
+
+      <div id="stageLoader" class="stage-loader" style="display:none;">
+        <div id="loaderTitle" class="stage-loader-title">ANALYZING...</div>
+        <div id="loaderSub" class="stage-loader-sub">잠시만 기다려주세요.</div>
+      </div>
+
+      <!-- SRT Sync Maker 오버레이 -->
+      <div id="srtWorkspace" class="srt-workspace" style="display:none;">
+        <div class="srt-workspace-header">
+          <span>SRT SYNC MAKER</span>
+          <div style="display:flex; gap:4px;">
+            <button class="mini-pill" id="btnSrtApply">적용</button>
+            <button class="mini-pill" id="btnSrtDownload">저장</button>
+            <button class="mini-pill" id="btnSrtClose">닫기</button>
+          </div>
+        </div>
+        <textarea id="srtLyricInput" placeholder="가사를 한 줄씩 붙여넣으세요."></textarea>
+        <textarea id="srtOutputPreview" readonly placeholder="SYNC 버튼을 누르면 타임코드가 생성됩니다."></textarea>
+        <div class="srt-actions">
+          <button class="action-master-btn" id="btnSrtSyncMark" style="flex:2;">SYNC (다음 줄 찍기)</button>
+          <button class="action-mini-btn" id="btnSrtUndo" style="flex:1;">UNDO</button>
+          <button class="action-mini-btn" id="btnSrtReset" style="flex:1;">RESET</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ② 컴팩트 플레이바 -->
+    <footer class="mobile-playbar" id="mobilePlaybar">
+      <button class="play-pill" id="btnPlayPause">▶ PLAY</button>
+      <span class="playbar-time" id="currTime">00:00</span>
+      <div class="timeline-track" id="timelineTrack">
+        <canvas id="waveformCanvas" class="waveform-canvas"></canvas>
+        <div id="timelineFill" class="timeline-fill"></div>
+        <div id="srtMarkersLayer"></div>
+      </div>
+      <span class="playbar-time" id="totalTime">00:00</span>
+    </footer>
+
+    <!-- ③ 하단 3단 탭 컨트롤 패널 -->
+    <nav class="mobile-tabs" id="mobileTabs">
+      <button class="tab-btn active" data-tab="tabScenes">🌄 풍경</button>
+      <button class="tab-btn" data-tab="tabMood">🎨 무드·조절</button>
+      <button class="tab-btn" data-tab="tabMedia">🎵 음악·저장</button>
+    </nav>
+
+    <main class="mobile-sheet" id="mobileSheet">
+      <!-- 탭 1: 엄선 풍경 선택 -->
+      <section class="tab-pane active" id="tabScenes">
+        <div class="section-label">풍경 테마 선택 (엄선 7종)</div>
+        <ul class="mobile-mode-grid" id="baseModeList"></ul>
+
+        <div class="section-label" style="margin-top:10px;">시네마틱 레이어</div>
+        <div id="overlayList"></div>
+      </section>
+
+      <!-- 탭 2: 무드 프리셋 & 세부 조절 -->
+      <section class="tab-pane" id="tabMood">
+        <div class="section-label">원클릭 무드 프리셋</div>
+        <div class="control-group">
+          <select id="masterPresetSelect" style="width:100%; margin-bottom:6px;"></select>
+          <div class="preset-btn-row" style="gap:6px;">
+            <input type="text" id="presetNameInput" placeholder="새 프리셋 이름..." style="flex:1; min-width:0; height:36px; padding:0 10px; background:#0f172a; color:#e2e8f0; border:1px solid rgba(148,163,184,0.3); border-radius:6px; font-size:13px;">
+            <button class="action-mini-btn" id="btnPresetSave" style="width:68px; height:36px;">+ 저장</button>
+            <button class="action-mini-btn" id="btnPresetDelete" style="width:54px; height:36px;">삭제</button>
+          </div>
+        </div>
+
+        <div class="section-label">세부 파라미터</div>
+        <div id="modeControls"></div>
+
+        <div class="section-label">시네마틱 후처리 (PostFX)</div>
+        <div class="control-group">
+          <label>Color Grading (LUT)</label>
+          <select id="pfxLut">
+            <option value="teal-orange" selected>Teal &amp; Orange</option>
+            <option value="cyber-neon">Cyber Neon</option>
+            <option value="moody-film">Moody Film</option>
+            <option value="golden-hour">Golden Hour</option>
+            <option value="none">Original</option>
+          </select>
+        </div>
+        <div class="control-group">
+          <label>Cinema Letterbox (2.39:1)</label>
+          <select id="pfxLetterbox">
+            <option value="off" selected>Off</option>
+            <option value="on">On (레터박스)</option>
+          </select>
+        </div>
+        <div class="control-group">
+          <label>Deep Bloom</label>
+          <div class="slider-row">
+            <input type="range" id="pfxBloom" min="0" max="1.2" step="0.05" value="0.55">
+            <input type="number" id="pfxBloomVal" step="0.05" value="0.55">
+          </div>
+        </div>
+        <div class="control-group">
+          <label>Camera Punch</label>
+          <div class="slider-row">
+            <input type="range" id="pfxCam" min="0" max="1.5" step="0.05" value="0.45">
+            <input type="number" id="pfxCamVal" step="0.05" value="0.45">
+          </div>
+        </div>
+        <div class="control-group">
+          <label>RGB Split</label>
+          <div class="slider-row">
+            <input type="range" id="pfxRgb" min="0" max="1.5" step="0.05" value="0.30">
+            <input type="number" id="pfxRgbVal" step="0.05" value="0.30">
+          </div>
+        </div>
+        <div class="control-group">
+          <label>Film Grain</label>
+          <div class="slider-row">
+            <input type="range" id="pfxGrain" min="0" max="0.6" step="0.02" value="0.20">
+            <input type="number" id="pfxGrainVal" step="0.02" value="0.20">
+          </div>
+        </div>
+      </section>
+
+      <!-- 탭 3: 음악 · 가사 · 저장 -->
+      <section class="tab-pane" id="tabMedia">
+        <div class="control-group">
+          <button class="action-master-btn" id="btnLoadAudio">🎵 LOAD MP3 (다중 + SRT)</button>
+          <div class="preset-btn-row" style="margin-top:8px;">
+            <button class="action-mini-btn" id="btnAddImage">🖼 + 배경 사진</button>
+            <button class="action-mini-btn" id="btnLoadSRT">📝 LOAD SRT</button>
+            <button class="action-mini-btn" id="btnLoadFont">🔤 FONT TTF</button>
+          </div>
+          <input type="file" id="inputAudio" accept="audio/*,.srt" multiple hidden>
+          <input type="file" id="inputImage" accept="image/*" multiple hidden>
+          <input type="file" id="inputSRT" accept=".srt,.lrc,.txt" multiple hidden>
+          <input type="file" id="inputBrush" accept="image/png" hidden>
+          <input type="file" id="inputFont" accept=".ttf,.otf,.woff,.woff2" hidden>
+        </div>
+
+        <div class="section-label">플레이리스트 (연속 재생)</div>
+        <div id="playlistList" class="seq-list-container"></div>
+
+        <div class="section-label">배경 사진 시퀀스</div>
+        <div id="sequenceList" class="seq-list-container"></div>
+
+        <div class="section-label">비율 · 오디오 감도 · 저장</div>
+        <div class="control-group">
+          <div class="preset-btn-row" id="aspectBtnRow">
+            <button class="action-mini-btn active" data-aspect="9:16">9:16 (폰 쇼츠)</button>
+            <button class="action-mini-btn" data-aspect="16:9">16:9 (가로 HD)</button>
+          </div>
+        </div>
+        <div class="control-group">
+          <label>Audio Gain</label>
+          <div class="slider-row">
+            <input type="range" id="globalGain" min="0.2" max="4.0" step="0.1" value="1.5">
+            <input type="number" id="globalGainVal" step="0.1" value="1.5">
+          </div>
+        </div>
+        <div class="preset-btn-row" style="margin-bottom:8px;">
+          <button class="action-mini-btn" id="btnSnapshot">📷 PNG 스냅샷</button>
+        </div>
+        <button class="record-master-btn" id="recBtn">● START REC (영상 저장)</button>
+      </section>
+    </main>
+  </div>
+
+  <div id="toastMsg" class="toast-msg"></div>
+
+  <script type="module" src="src/main.js"></script>
+  <script>
+    // 모바일 탭 전환 & 풀스크린 감상 토글
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+        document.querySelectorAll('.tab-pane').forEach((p) => p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById(btn.dataset.tab)?.classList.add('active');
+      });
+    });
+
+    const shell = document.getElementById('mobileShell');
+    const btnImm = document.getElementById('btnImmersive');
+    btnImm?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const isImm = shell.classList.toggle('immersive');
+      btnImm.textContent = isImm ? '✕ 패널 열기' : '⛶ 전체화면';
+    });
+  </script>
+</body>
+</html>
